@@ -17,6 +17,7 @@ from .config import Config
 from .events import EventBus
 from .memory import Memory
 from .monitor import Monitor
+from .scheduler import Scheduler
 from .remote import RemoteManager
 from .remote import register as register_remote
 from .security import KV, EmergencyStop, EmergencyStopActive, Policy, TokenStore
@@ -74,6 +75,7 @@ class Jarvis:
         self.bridge.on_finish = self._bridge_finished
         self.bridge.on_event = lambda t, d: self.events.publish(t, d)
         self.brain = brain or Brain(cfg, self.registry)
+        self.scheduler = Scheduler(self)
         self.estop.add_hook(self._on_estop)
         self._running: dict[str, asyncio.Task] = {}
         self._loop_task: asyncio.Task | None = None
@@ -114,6 +116,7 @@ class Jarvis:
         self.bridge.expire_due()
         if self.estop.engaged:
             return
+        self.scheduler.tick()
         for t in self.tasks.runnable():
             if len(self._running) >= self.cfg.max_parallel_tasks:
                 break
