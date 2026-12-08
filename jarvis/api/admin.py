@@ -465,7 +465,7 @@ def create_admin_app(core, voice, *, port: int = 8765, skill=None) -> FastAPI:
         try:
             await ws.send_json({"type": "hello", "data": state()})
             await ws.send_json({"type": "stats", "data": await asyncio.to_thread(core.monitor.snapshot)})
-            last_stats = time.monotonic()
+            last_stats = last_state = time.monotonic()
             while True:
                 try:
                     ev = await asyncio.wait_for(q.get(), 1.0)
@@ -477,6 +477,9 @@ def create_admin_app(core, voice, *, port: int = 8765, skill=None) -> FastAPI:
                 if time.monotonic() - last_stats >= 2:
                     last_stats = time.monotonic()
                     await ws.send_json({"type": "stats", "data": await asyncio.to_thread(core.monitor.snapshot)})
+                if time.monotonic() - last_state >= 5:      # picks up Server Manager check-ins, which don't raise events
+                    last_state = time.monotonic()
+                    await ws.send_json({"type": "state", "data": state()})
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:

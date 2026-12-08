@@ -17,6 +17,9 @@ class Finding:
     suggestion: str = ""
 
 
+READ_ONLY_FS = {"squashfs", "iso9660", "udf", "cdfs", "erofs"}
+
+
 class Monitor:
     def __init__(self):
         self._last_net: tuple[float, int, int] | None = None
@@ -36,8 +39,8 @@ class Monitor:
         disks = []
         seen = set()
         for p in psutil.disk_partitions(all=False):
-            if p.mountpoint in seen:
-                continue
+            if p.mountpoint in seen or p.fstype in READ_ONLY_FS or "ro" in p.opts.split(","):
+                continue            # squashfs/ISO/read-only images are always "100% full" and would raise false alarms
             seen.add(p.mountpoint)
             try:
                 u = psutil.disk_usage(p.mountpoint)

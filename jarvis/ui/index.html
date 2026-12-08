@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="login-form">
+    <h1>J.A.R.V.I.S.</h1>
+    <p>Paste your admin token. It is in <code id="login-path">admin.token</code> inside your JARVIS folder. <code>jarvis ui</code> opens this window already signed in.</p>
+    <input id="login-token" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token">
+    <button class="btn primary" type="submit">Sign in</button>
+    <p id="login-err" class="err"></p>
+  </form>
+</div>
+
+<div id="app" class="app" hidden>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>J.A.R.V.I.S.<small id="ver"></small></div>
+    <div class="chips" id="chips" aria-label="System status"></div>
+    <button id="estop" class="estop" title="Stop everything now: kills running tasks and blocks new ones until you reset it here">Emergency stop</button>
+  </header>
+
+  <nav class="rail" id="rail" aria-label="Sections">
+    <button data-view="console" class="on">Console</button>
+    <button data-view="tasks">Tasks <span class="count" id="n-tasks"></span></button>
+    <button data-view="computers">Computers</button>
+    <button data-view="servers">Server Manager <span class="count" id="n-bridge"></span></button>
+    <button data-view="automations">Automations</button>
+    <button data-view="logs">Logs</button>
+    <button data-view="settings">Settings</button>
+    <div class="rail-foot" id="conn">connecting…</div>
+  </nav>
+
+  <main class="main">
+    <section id="estop-banner" class="banner danger" hidden>
+      <strong>Emergency stop is engaged.</strong> <span id="estop-reason"></span>
+      Running tasks were cancelled and nothing new will run.
+      <button class="btn" id="estop-reset">Reset emergency stop</button>
+    </section>
+    <section id="approvals" class="banner warn" hidden aria-live="polite"></section>
+
+    <section class="view on" id="v-console">
+      <div class="console">
+        <div class="talk">
+          <div class="orb-wrap">
+            <canvas id="orb" width="560" height="560" aria-label="Voice activity"></canvas>
+            <div class="orb-label"><b id="orb-state">idle</b><span id="orb-sub"></span></div>
+          </div>
+          <div class="voice-controls">
+            <button class="btn ptt" id="ptt" title="Hold to talk (or hold Space when no text box is focused)">Hold to talk</button>
+            <label class="switch"><input type="checkbox" id="mic-live"><span>Listen for “Hey JARVIS”</span></label>
+            <button class="btn" id="interrupt">Stop speaking</button>
+          </div>
+          <p class="hint" id="voice-hint"></p>
+        </div>
+        <div class="convo">
+          <div class="log" id="convo" role="log" aria-live="polite"></div>
+          <form class="compose" id="compose">
+            <input id="cmd" autocomplete="off" placeholder="Tell JARVIS what to do" aria-label="Command">
+            <button class="btn primary" type="submit">Send</button>
+          </form>
+        </div>
+        <aside class="side">
+          <div class="panel">
+            <h2>This computer</h2>
+            <div id="stats" class="stats"></div>
+          </div>
+          <div class="panel">
+            <h2>Active tasks</h2>
+            <div id="active" class="list"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="v-tasks">
+      <div class="panel">
+        <div class="row"><h2>Tasks</h2>
+          <select id="task-filter" aria-label="Filter tasks">
+            <option value="">All</option><option value="pending,running,awaiting_approval">Active</option>
+            <option value="completed">Completed</option><option value="failed">Failed</option><option value="cancelled">Cancelled</option>
+          </select></div>
+        <div id="task-table"></div>
+      </div>
+      <div class="panel">
+        <h2>Run an action</h2>
+        <form id="task-form" class="form">
+          <label>Action<select id="tf-action"></select></label>
+          <label class="grow">Parameters (JSON)<input id="tf-params" value="{}" spellcheck="false"></label>
+          <button class="btn primary" type="submit">Queue</button>
+        </form>
+        <p class="hint" id="tf-help"></p>
+      </div>
+    </section>
+
+    <section class="view" id="v-computers">
+      <div class="panel"><h2>This computer</h2><div id="local-detail"></div></div>
+      <div class="panel">
+        <h2>Remote computers</h2>
+        <p class="hint">JARVIS connects over SSH with a key only. A computer is not usable until you confirm its fingerprint. Machines marked production are read-only to JARVIS.</p>
+        <div id="devices"></div>
+        <form id="device-form" class="form">
+          <label>Name<input id="df-name" required pattern="[A-Za-z0-9_.\-]{1,32}"></label>
+          <label>Host or Tailscale name<input id="df-host" required></label>
+          <label>User<input id="df-user" required></label>
+          <label>Port<input id="df-port" type="number" value="22" min="1" max="65535"></label>
+          <label class="check"><input type="checkbox" id="df-prod"> Production</label>
+          <button class="btn primary" type="submit">Add</button>
+        </form>
+        <h3>JARVIS's SSH public key</h3>
+        <p class="hint">Add this line to <code>~/.ssh/authorized_keys</code> on the Ubuntu machine, then press Fetch fingerprint.</p>
+        <pre class="code" id="pubkey"></pre>
+      </div>
+    </section>
+
+    <section class="view" id="v-servers">
+      <div class="panel" id="sm-status"></div>
+      <div class="grid2">
+        <div class="panel">
+          <h2>Ask Server Manager</h2>
+          <form id="sm-form" class="form">
+            <label>Request<select id="sm-action"></select></label>
+            <label class="grow" id="sm-custom-wrap" hidden>What should it do<input id="sm-custom"></label>
+            <button class="btn primary" type="submit">Queue request</button>
+          </form>
+          <p class="hint">JARVIS only queues the request. Server Manager decides how to do it and reports back. Mutating requests lock their resource so two cannot collide.</p>
+        </div>
+        <div class="panel">
+          <h2>Shared infrastructure facts</h2>
+          <div id="sm-facts"></div>
+          <form id="fact-form" class="form">
+            <label>Key<input id="ff-key" placeholder="minecraft.version" required></label>
+            <label class="grow">Value<input id="ff-val" required></label>
+            <button class="btn" type="submit">Save</button>
+          </form>
+          <p class="hint">Shared with Server Manager. Never put personal details or secrets here.</p>
+        </div>
+      </div>
+      <div class="panel"><h2>Requests</h2><div id="sm-requests"></div></div>
+      <div class="grid2">
+        <div class="panel">
+          <h2>Manual hand-off</h2>
+          <p class="hint">No live connection yet? Copy the packet into a Server Manager chat, then paste its reply here. Results you paste count as manual and are never shown as an agent check-in.</p>
+          <div class="row"><button class="btn" id="ho-export">Export pending requests</button></div>
+          <textarea id="ho-text" rows="9" spellcheck="false" placeholder="Packet appears here. Paste Server Manager's reply here to import results."></textarea>
+          <div class="row"><button class="btn" id="ho-import">Import results</button></div>
+        </div>
+        <div class="panel">
+          <h2>Access tokens</h2>
+          <div id="tokens"></div>
+          <form id="token-form" class="form">
+            <label>Name<input id="tk-name" placeholder="server-manager" required></label>
+            <label>Scope<select id="tk-scope"><option value="bridge.agent">bridge.agent (Server Manager)</option><option value="bridge.jarvis">bridge.jarvis (read/submit)</option></select></label>
+            <button class="btn primary" type="submit">Create token</button>
+          </form>
+          <pre class="code" id="token-once" hidden></pre>
+        </div>
+      </div>
+      <div class="panel"><h2>Activity</h2><div id="sm-activity" class="mono-list"></div></div>
+    </section>
+
+    <section class="view" id="v-automations">
+      <div class="panel"><h2>Automations</h2><div id="auto-table"></div></div>
+      <div class="panel">
+        <h2>New automation</h2>
+        <form id="auto-form" class="form">
+          <label>Name<input id="af-name" required></label>
+          <label>When<input id="af-when" placeholder="every 30m · daily 08:00 · weekly mon 09:00 · once 2026-12-31 23:00" required></label>
+          <label>Action<select id="af-action"></select></label>
+          <label class="grow">Parameters (JSON)<input id="af-params" value="{}" spellcheck="false"></label>
+          <label class="check"><input type="checkbox" id="af-pre"> Pre-approve if sensitive</label>
+          <button class="btn primary" type="submit">Create</button>
+        </form>
+        <p class="hint">Destructive actions can never be pre-approved. Missed runs while JARVIS was off are skipped, not replayed.</p>
+      </div>
+    </section>
+
+    <section class="view" id="v-logs">
+      <div class="panel">
+        <div class="row"><h2>Audit log</h2>
+          <button class="btn" id="verify-audit">Check log integrity</button><span id="verify-out" class="hint"></span></div>
+        <div id="audit" class="mono-list"></div>
+      </div>
+      <div class="panel"><h2>Voice history</h2><div id="voice-history" class="mono-list"></div></div>
+    </section>
+
+    <section class="view" id="v-settings">
+      <div class="panel"><h2>What works right now</h2><div id="caps"></div></div>
+      <div class="grid2">
+        <div class="panel">
+          <h2>Amazon Alexa</h2>
+          <div id="alexa-status"></div>
+          <h3>Alexa accounts</h3>
+          <div id="alexa-users"></div>
+          <p class="hint">A new Alexa account is held here until you approve it. Setup steps are in <code>docs/ALEXA-SETUP.md</code>.</p>
+        </div>
+        <div class="panel">
+          <h2>Settings</h2>
+          <form id="settings-form" class="stack"></form>
+        </div>
+      </div>
+      <div class="panel"><h2>Memory</h2><div id="prefs"></div>
+        <form id="pref-form" class="form"><label>Remember<input id="pf-key" placeholder="name for this" required></label>
+        <label class="grow">Value<input id="pf-val" required></label><button class="btn" type="submit">Save</button></form></div>
+    </section>
+  </main>
+</div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

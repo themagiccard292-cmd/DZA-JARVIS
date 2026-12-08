@@ -5,3 +5,4 @@ __pycache__/
 *.egg-info/
 .jarvis-home/
 node_modules/
+.shots/
