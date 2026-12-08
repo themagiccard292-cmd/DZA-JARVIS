@@ -108,7 +108,10 @@ class RemoteManager:
 
     def authorize(self, name: str, host_key: str, fingerprint_confirmed: str) -> dict:
         """Pin the host key after the human confirmed the fingerprint; this is what makes a device 'authorized'."""
-        key = asyncssh.import_public_key(host_key)
+        try:
+            key = asyncssh.import_public_key(host_key)
+        except Exception:
+            raise RemoteError("that is not a valid SSH public host key")
         if key.get_fingerprint("sha256") != fingerprint_confirmed:
             raise RemoteError("fingerprint doesn't match the key")
         self.get(name)

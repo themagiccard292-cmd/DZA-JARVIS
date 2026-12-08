@@ -41,6 +41,8 @@ class Config:
     agent_online_seconds: int = 300      # heartbeat age that still counts as online
     bridge_request_ttl: int = 3600       # unclaimed request expires after this
     bridge_lease_seconds: int = 900      # claimed request must report within this
+    public_tls_cert: str = ""            # optional: serve the public app over TLS directly (not needed behind a tunnel)
+    public_tls_key: str = ""
     # --- security ---
     approval_ttl: int = 120
     otp_max_failures: int = 5

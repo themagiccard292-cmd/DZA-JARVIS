@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import shutil
+import socket
+import sys
+
+from . import __version__
+from .config import Config
+
+
+def cmd_init(cfg: Config, a) -> int:
+    from .runtime import build, ensure_admin_token
+    cfg.ensure_dirs()
+    if not cfg.config_path.exists():
+        cfg.save()
+    core, voice, skill = build(cfg)
+    ensure_admin_token(cfg, core)
+    pub = core.remote.ensure_keypair()
+    print(f"JARVIS home: {cfg.home}\nConfig: {cfg.config_path}\nAuthorized file folder: {cfg.files_dir}")
+    print(f"\nJARVIS's SSH public key (add to ~/.ssh/authorized_keys on remote Ubuntu machines you authorize):\n  {pub}")
+    print("\nNext: `jarvis doctor`, then `jarvis run`.")
+    return 0
+
+
+def cmd_doctor(cfg: Config, a) -> int:
+    from .runtime import build, find_browser
+    from .voice.stt import pick_engine
+    from .voice.tts import TTS
+    core, voice, skill = build(cfg)
+    rows = []
+
+    def row(name, ok, detail, required=False):
+        rows.append((name, ok, detail, required))
+    row("Python", sys.version_info >= (3, 11), sys.version.split()[0], True)
+    ok, why = core.brain.codex.available()
+    row("Codex CLI (ChatGPT brain)", ok, why)
+    eng, st = pick_engine(cfg, [])
+    row("Speech recognition", eng is not None, st)
+    tok, tw = TTS().available()
+    row("Text to speech", tok, tw)
+    row("Desktop window browser (Edge/Chrome)", bool(find_browser()), find_browser() or "none found; the UI will open in your default browser")
+    row("SSH key for remote Ubuntu", core.remote.key_path.exists(), str(core.remote.key_path))
+    row("Alexa skill ID configured", bool(cfg.alexa_skill_ids), ", ".join(cfg.alexa_skill_ids) or "set it in Settings after creating the skill")
+    row("Tailscale (free public HTTPS for Alexa)", bool(shutil.which("tailscale")), shutil.which("tailscale") or "not installed")
+    for port, label in ((cfg.admin_port, "admin"), (cfg.public_port, "public")):
+        with socket.socket() as s:
+            free = s.connect_ex(("127.0.0.1", port)) != 0
+        row(f"Port {port} ({label})", free, "free" if free else "in use (JARVIS already running?)")
+    ok_all = True
+    for name, ok, detail, req in rows:
+        print(f"[{'OK' if ok else ('FAIL' if req else '--')}] {name}: {detail}")
+        ok_all &= ok or not req
+    return 0 if ok_all else 1
+
+
+def cmd_run(cfg: Config, a) -> int:
+    from .runtime import serve
+    try:
+        asyncio.run(serve(cfg, ui=not a.no_ui))
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def cmd_ui(cfg: Config, a) -> int:
+    from .runtime import admin_token_path, open_ui
+    p = admin_token_path(cfg)
+    if not p.exists():
+        print("Run `jarvis init` first.")
+        return 1
+    print(open_ui(cfg, p.read_text().strip()).split("#")[0])
+    return 0
+
+
+def cmd_token(cfg: Config, a) -> int:
+    from .runtime import build
+    core, *_ = build(cfg)
+    if a.token_cmd == "create":
+        print(core.tokens.create(a.name, a.scope))
+        print("(shown once)", file=sys.stderr)
+    else:
+        for t in core.tokens.list():
+            print(t)
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="jarvis", description=f"J.A.R.V.I.S. {__version__}")
+    ap.add_argument("--home", help="data folder (default: %%APPDATA%%\\JARVIS or ~/.jarvis)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("init", help="create folders, admin token and SSH key")
+    sub.add_parser("doctor", help="check this machine")
+    r = sub.add_parser("run", help="start JARVIS")
+    r.add_argument("--no-ui", action="store_true")
+    sub.add_parser("ui", help="open the desktop window")
+    t = sub.add_parser("token", help="manage bridge tokens")
+    ts = t.add_subparsers(dest="token_cmd", required=True)
+    tc = ts.add_parser("create"); tc.add_argument("--name", required=True)
+    tc.add_argument("--scope", action="append", required=True, help="e.g. bridge.agent")
+    ts.add_parser("list")
+    a = ap.parse_args(argv)
+    cfg = Config.load(a.home)
+    return {"init": cmd_init, "doctor": cmd_doctor, "run": cmd_run, "ui": cmd_ui, "token": cmd_token}[a.cmd](cfg, a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
