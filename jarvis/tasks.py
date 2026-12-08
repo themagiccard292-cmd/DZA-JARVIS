@@ -118,6 +118,14 @@ class TaskQueue:
                         (*vals, task_id))
         return self.get(task_id)
 
+    def touch(self, task_id: str, *, detail: str | None = None, result=None) -> None:
+        sets, vals = ["updated=?"], [self.clock()]
+        if detail is not None:
+            sets.append("detail=?"); vals.append(detail[:500])
+        if result is not None:
+            sets.append("result=?"); vals.append(canonical(result))
+        self.db.execute(f"UPDATE tasks SET {','.join(sets)} WHERE id=?", (*vals, task_id))
+
     def runnable(self, limit: int = 20) -> list[dict]:
         rows = self.db.query("SELECT * FROM tasks WHERE status='pending' ORDER BY priority, created LIMIT ?", (limit,))
         return [_row(r) for r in rows]
