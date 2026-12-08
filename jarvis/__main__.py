@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import warnings
+
+warnings.filterwarnings("ignore", category=Warning, module=r"asyncssh.*")   # DSA deprecation notices from asyncssh's own import
+
 import argparse
 import asyncio
 import shutil

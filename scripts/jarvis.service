@@ -1,0 +1,17 @@
+# systemd user unit. Install:
+#   mkdir -p ~/.config/systemd/user && cp scripts/jarvis.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now jarvis
+#   journalctl --user -u jarvis -f
+[Unit]
+Description=J.A.R.V.I.S. assistant
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/share/jarvis-env/bin/jarvis run --no-ui
+Restart=on-failure
+RestartSec=5
+# the admin interface binds to loopback only; the public gateway is on :8766 (expose with a tunnel if you need it)
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

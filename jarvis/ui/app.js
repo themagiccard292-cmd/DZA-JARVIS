@@ -143,6 +143,8 @@ $("compose").addEventListener("submit", async (e) => {
     addMsg("jarvis", r.reply, [r.source === "codex" ? "ChatGPT plan" : "", nums].filter(Boolean).join(" · ") || null);
   } catch (err) { if (err.message !== "unauthorised") addMsg("sys", `Couldn't send that: ${err.message}`); }
 });
+// shows the core's real answer (e.g. "already running, use the emergency stop") instead of assuming it worked
+const cancelTask = (num) => act(async () => { const r = await api(`/api/tasks/${num}/cancel`, "POST"); toast(r.message, /^Cancelled/.test(r.message) ? "ok" : ""); refreshSoon(); });
 async function loadActive() {
   S.activeTasks = await api("/api/tasks?status=pending,running,awaiting_approval&limit=12");
   renderActive();
@@ -151,7 +153,7 @@ function renderActive() {
   const box = clear($("active")); const list = S.activeTasks || [];
   if (!list.length) return box.append(h("p", { class: "empty" }, "Nothing running."));
   for (const t of list) box.append(h("div", { class: "item" }, h("span", {}, `#${t.num}`), h("span", { class: "t", title: t.summary }, t.action), taskBadge(t),
-    h("button", { class: "btn small", onclick: act(() => api(`/api/tasks/${t.num}/cancel`, "POST"), "Cancel requested") }, "Cancel")));
+    h("button", { class: "btn small", onclick: cancelTask(t.num) }, "Cancel")));
 }
 function renderStats() {
   const s = S.stats; if (!s) return;
@@ -176,7 +178,7 @@ async function loadTasks() {
     { label: "What", wrap: true, cell: (t) => short(t.error || t.detail || t.summary, 110) }, { label: "When", cell: (t) => ago(t.created) },
     { label: "", cell: (t) => h("span", { class: "row" },
       h("button", { class: "btn small", onclick: () => taskDetail(t.num) }, "Details"),
-      ["pending", "running", "awaiting_approval"].includes(t.status) ? h("button", { class: "btn small danger", onclick: act(async () => { await api(`/api/tasks/${t.num}/cancel`, "POST"); refreshSoon(); }, "Cancel requested") }, "Cancel") : null) },
+      ["pending", "running", "awaiting_approval"].includes(t.status) ? h("button", { class: "btn small danger", onclick: cancelTask(t.num) }, "Cancel") : null) },
   ], rows, "No tasks match."));
 }
 $("task-filter").addEventListener("change", refreshView);
@@ -279,7 +281,8 @@ async function loadServers() {
 $("sm-action").addEventListener("change", () => { $("sm-custom-wrap").hidden = $("sm-action").value !== "server.custom"; });
 $("sm-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const action = $("sm-action").value; const params = action === "server.custom" ? { request: $("sm-custom").value } : {};
+  const key = $("sm-action").value, action = key.startsWith("server.") ? key : `server.${key}`;   // registry names are server.<key>
+  const params = key === "server.custom" ? { request: $("sm-custom").value } : {};
   const r = await act(() => api("/api/bridge/requests", "POST", { action, params }))();
   if (r) { toast(r.outcome === "awaiting_approval" ? "Waiting for your approval above." : `Request #${r.task.num}: ${r.outcome}. ${r.message || ""}`, "ok"); refreshSoon(); }
 });
