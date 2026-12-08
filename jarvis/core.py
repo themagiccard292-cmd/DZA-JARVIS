@@ -338,6 +338,13 @@ class Jarvis:
             self.engage_estop(principal, "voice/text command")
             return CommandResult("Emergency stop engaged. Everything has been halted. Reset it from the desktop when you're ready.",
                                  meta="estop")
+        if plan.meta == "confirm":
+            msg, task = self.confirm(plan.meta_args["code"], principal)
+            if task:
+                t = await self.wait_task(task, wait)
+                tail = (t.get("result") or {}).get("summary") if t["status"] in (T.COMPLETED, T.RUNNING) else (t.get("error") or "")
+                msg = f"{msg} {tail or ''}".strip()
+            return CommandResult(msg, meta="confirm")
         if plan.meta == "status":
             return CommandResult(self.status_reply(plan.meta_args.get("num"), last_task), meta="status")
         if plan.meta == "cancel":

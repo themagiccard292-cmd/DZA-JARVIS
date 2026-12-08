@@ -46,6 +46,9 @@ def parse(text: str) -> Plan | None:
         return None
 
     # ---- meta
+    m = re.match(r"^(?:confirm|authorize|authorise|approve)(?: code)?\s+((?:\d[\s,\-]*){4})$", t)
+    if m:
+        return Plan(meta="confirm", meta_args={"code": re.sub(r"\D", "", m.group(1))}, source="rules")
     if re.search(r"\b(emergency stop|stop everything|kill switch|abort everything|halt everything)\b", t):
         return Plan(meta="estop", source="rules")
     m = re.search(r"\b(?:cancel|abort)\s+(?:task|request)?\s*(?:number\s+)?(\w+)?$", t)

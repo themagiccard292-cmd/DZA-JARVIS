@@ -107,8 +107,10 @@ def tts_argv(text: str, windows: bool = IS_WINDOWS, which=None) -> tuple[list[st
                   "$s.Speak($env:JARVIS_SAY)")
         return (["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], {"JARVIS_SAY": text})
     for exe in ("espeak-ng", "espeak"):
-        if which(exe):
-            return ([exe, "--", text], {})
-    if which("spd-say"):
-        return (["spd-say", "-w", "--", text], {})
+        path = which(exe)
+        if path:
+            return ([path, "--", text], {})
+    path = which("spd-say")
+    if path:
+        return ([path, "-w", "--", text], {})
     return None
