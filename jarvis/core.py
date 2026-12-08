@@ -401,10 +401,10 @@ class Jarvis:
                     "the four digit code shown there.")
         return f"Task {n} needs your confirmation. Approve it in the app."
 
-    def confirm(self, code: str, principal: str) -> str:
+    def confirm(self, code: str, principal: str) -> tuple[str, dict | None]:
         try:
             t = self.approvals.confirm_code(code, principal)
         except ApprovalError as e:
-            return f"{e}."
+            return f"{e}.", None
         self._wake.set()
-        return f"Confirmed. Task {t['num']} is going ahead."
+        return f"Confirmed. Task {t['num']} is going ahead.", t

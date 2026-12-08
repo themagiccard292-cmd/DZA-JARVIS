@@ -1,0 +1,184 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "jarvis",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.YesIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
+        },
+        {
+          "name": "CommandIntent",
+          "samples": [
+            "to {command}",
+            "please {command}",
+            "can you {command}",
+            "could you {command}",
+            "i need you to {command}",
+            "go ahead and {command}",
+            "run {command}",
+            "do {command}",
+            "i want you to {command}"
+          ],
+          "slots": [
+            {
+              "name": "command",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "StatusIntent",
+          "samples": [
+            "status",
+            "task status",
+            "what is the status",
+            "what's the status",
+            "status of task {taskNumber}",
+            "what is the status of task {taskNumber}",
+            "what's the status of task {taskNumber}",
+            "how is task {taskNumber} going",
+            "is task {taskNumber} done",
+            "check task {taskNumber}",
+            "what's pending",
+            "what is pending",
+            "any updates",
+            "is it done",
+            "did it work",
+            "how did that go",
+            "what's happening"
+          ],
+          "slots": [
+            {
+              "name": "taskNumber",
+              "type": "AMAZON.NUMBER"
+            }
+          ]
+        },
+        {
+          "name": "CancelTaskIntent",
+          "samples": [
+            "cancel task {taskNumber}",
+            "cancel request {taskNumber}",
+            "cancel that task",
+            "cancel the last task"
+          ],
+          "slots": [
+            {
+              "name": "taskNumber",
+              "type": "AMAZON.NUMBER"
+            }
+          ]
+        },
+        {
+          "name": "ConfirmIntent",
+          "samples": [
+            "confirm {code}",
+            "confirm code {code}",
+            "authorize {code}",
+            "approve {code}",
+            "the code is {code}",
+            "my code is {code}"
+          ],
+          "slots": [
+            {
+              "name": "code",
+              "type": "AMAZON.FOUR_DIGIT_NUMBER"
+            }
+          ]
+        },
+        {
+          "name": "EmergencyStopIntent",
+          "samples": [
+            "emergency stop",
+            "stop everything",
+            "kill switch",
+            "halt everything"
+          ]
+        },
+        {
+          "name": "SystemStatusIntent",
+          "samples": [
+            "system status",
+            "how is my computer",
+            "how's my computer",
+            "how is my pc",
+            "how's my pc",
+            "computer status",
+            "check my computer"
+          ]
+        },
+        {
+          "name": "DiagnoseIntent",
+          "samples": [
+            "diagnose my computer",
+            "diagnose my pc",
+            "why is my computer slow",
+            "what's wrong with my computer",
+            "troubleshoot my computer"
+          ]
+        },
+        {
+          "name": "MinecraftStatusIntent",
+          "samples": [
+            "minecraft status",
+            "is minecraft up",
+            "is minecraft online",
+            "how is minecraft",
+            "check minecraft"
+          ]
+        },
+        {
+          "name": "RestartMinecraftIntent",
+          "samples": [
+            "restart minecraft",
+            "restart the minecraft server",
+            "reboot minecraft"
+          ]
+        },
+        {
+          "name": "ServerStatusIntent",
+          "samples": [
+            "server status",
+            "how are the servers",
+            "how are my servers",
+            "check the servers"
+          ]
+        },
+        {
+          "name": "ScreenshotIntent",
+          "samples": [
+            "take a screenshot",
+            "screenshot",
+            "capture my screen"
+          ]
+        }
+      ],
+      "types": []
+    }
+  }
+}

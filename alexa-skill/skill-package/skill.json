@@ -1,0 +1,32 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "en-US": {
+          "name": "JARVIS",
+          "summary": "Personal assistant for Dean's computers and servers.",
+          "description": "Private development skill that forwards your voice commands to your own JARVIS backend.",
+          "examplePhrases": [
+            "Alexa, ask jarvis to restart minecraft",
+            "Alexa, tell jarvis to open spotify",
+            "Alexa, ask jarvis how my computer is doing"
+          ],
+          "keywords": ["jarvis"]
+        }
+      },
+      "isAvailableWorldwide": true,
+      "testingInstructions": "Private skill for the developer's own devices; not submitted for certification.",
+      "category": "SMART_HOME_VOICE_CONTROL",
+      "distributionCountries": []
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://REPLACE-WITH-YOUR-HOST.ts.net/alexa",
+          "sslCertificateType": "Trusted"
+        }
+      }
+    },
+    "manifestVersion": "1.0"
+  }
+}
