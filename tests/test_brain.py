@@ -88,6 +88,9 @@ STUB_ANSWER = {"reply": "Opening your notes and checking the system.", "steps": 
 STUB_SRC = """#!{py}
 import sys, json, os, time
 a = sys.argv[1:]
+if a[:2] == ["login", "status"]:
+    ok = os.environ.get("STUB_LOGIN", "in") == "in"
+    (sys.stdout if ok else sys.stderr).write("Logged in using ChatGPT\\n" if ok else "Not logged in\\n"); sys.exit(0 if ok else 1)
 open(os.environ["STUB_LOG"], "w").write(json.dumps(a))
 mode = {mode!r}
 if mode == "fail":
@@ -175,3 +178,20 @@ async def test_alexa_llm_plan_requires_spoken_confirmation_before_queueing(cfg, 
         assert j.tasks.list()
     finally:
         await j.stop()
+
+
+async def test_codex_signin_state_is_asked_of_the_cli_not_assumed(codex_env, monkeypatch):
+    cfg, reg, tmp = codex_env
+    cfg.codex_command = str(make_stub(tmp))
+    brain = CodexBrain(cfg, reg)
+    ok, why = brain.available()
+    assert ok and "not checked yet" in why                                  # installed, but we don't claim it works
+    monkeypatch.setenv("STUB_LOGIN", "out")
+    ok, why = brain.refresh()
+    assert not ok and "not signed in" in why and "codex login" in why
+    monkeypatch.setenv("STUB_LOGIN", "in")
+    ok, why = brain.refresh()
+    assert ok and "signed in" in why and "ChatGPT" in why
+    assert not (tmp / "args.json").exists()                                 # checking sign-in never ran a plan
+    cfg.codex_command = "definitely-not-codex"
+    assert not brain.refresh()[0]

@@ -134,6 +134,11 @@ def create_admin_app(core, voice, *, port: int = 8765, skill=None) -> FastAPI:
     def get_state(_: str = Depends(admin)):
         return state()
 
+    @app.post("/api/brain/refresh")
+    async def brain_refresh(_: str = Depends(admin)):
+        ok, why = await asyncio.to_thread(core.brain.codex.refresh)
+        return {"codex": ok, "detail": why}
+
     @app.get("/api/stats")
     async def stats(_: str = Depends(admin)):
         return await asyncio.to_thread(core.monitor.snapshot)

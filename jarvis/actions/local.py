@@ -1,4 +1,4 @@
-"""Actions that run on the machine JARVIS lives on (Windows primary, Ubuntu supported)."""
+"""Actions that run on the machine JARVIS lives on. Linux is the primary platform; the Windows code paths are untested."""
 from __future__ import annotations
 
 import asyncio
@@ -10,6 +10,7 @@ from pathlib import Path
 
 import psutil
 
+from .. import linuxenv as L
 from .. import platform_ops as P
 from ..config import Config
 from ..security import DESTRUCTIVE, SAFE, SENSITIVE
@@ -54,22 +55,33 @@ async def system_diagnose(ctx: Ctx, p: dict) -> ActionResult:
 
 
 async def system_screenshot(ctx: Ctx, p: dict) -> ActionResult:
-    def grab() -> str:
+    ctx.cfg.screenshots_dir.mkdir(parents=True, exist_ok=True)
+    path = ctx.cfg.screenshots_dir / time.strftime("shot-%Y%m%d-%H%M%S.png")
+    kind = "windows" if P.IS_WINDOWS else L.session()["kind"]
+
+    def grab_mss() -> bool:
         import mss
         from PIL import Image
         with mss.mss() as sct:
             mon = sct.monitors[0 if p.get("all_monitors") else 1]
             img = sct.grab(mon)
-            im = Image.frombytes("RGB", img.size, img.bgra, "raw", "BGRX")
-        ctx.cfg.screenshots_dir.mkdir(parents=True, exist_ok=True)
-        path = ctx.cfg.screenshots_dir / time.strftime("shot-%Y%m%d-%H%M%S.png")
-        im.save(path)
-        return str(path)
-    try:
-        path = await asyncio.to_thread(grab)
-    except Exception as e:
-        return _fail(f"Screenshot failed: {e}")
-    return ActionResult(True, "Screenshot saved.", {"path": path})
+            Image.frombytes("RGB", img.size, img.bgra, "raw", "BGRX").save(path)
+        return True
+
+    errors: list[str] = []
+    if kind in ("x11", "windows"):                      # mss is correct here; on Wayland it returns a black image
+        try:
+            await asyncio.to_thread(grab_mss)
+            return ActionResult(True, "Screenshot saved.", {"path": str(path)})
+        except Exception as e:
+            errors.append(str(e))
+    for argv in (L.screenshot_commands(kind, str(path)) if kind != "windows" else []):
+        r = await ctx.procs.run(argv, timeout=20)
+        if r.rc == 0 and path.exists() and path.stat().st_size > 0:
+            return ActionResult(True, "Screenshot saved.", {"path": str(path), "tool": argv[0]})
+        errors.append(f"{argv[0]}: {(r.err or r.out).strip()[:120] or 'no image produced'}")
+    hint = L.screenshot_hint(kind) if kind != "windows" else ""
+    return _fail(f"Screenshot failed. {hint} {'; '.join(errors)}".strip(), session=kind)
 
 
 # ------------------------------------------------------------------ apps
@@ -80,31 +92,68 @@ def _alias_map(cfg: Config) -> dict[str, str]:
 async def app_open(ctx: Ctx, p: dict) -> ActionResult:
     target = p["target"].strip()
     exe = _alias_map(ctx.cfg).get(target.lower(), target)
-    if not P.IS_WINDOWS and not P.URL_RE.match(exe) and not shutil.which(exe):
-        return _fail(f"'{target}' isn't installed or isn't on the PATH.")
-    argv, env = P.open_app(exe)
+    argv: list[str]
+    if P.IS_WINDOWS or P.URL_RE.match(exe):
+        argv, env = P.open_app(exe)
+    else:
+        found = P.resolve_app(exe)
+        if found:
+            argv, env = P.open_app(found)
+        else:                                            # Flatpak / Snap / native apps that have a launcher but no command
+            entry = L.find_desktop_entry(target) or L.find_desktop_entry(exe.split("|")[0])
+            if entry and shutil.which("gtk-launch"):
+                argv, env = ["gtk-launch", entry], {}
+            else:
+                return _fail(f"'{target}' isn't installed, or isn't on the PATH. "
+                             "You can map a name to a launcher in Settings under app aliases.")
     try:
         subprocess.Popen(argv, env={**os.environ, **env}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as e:
         return _fail(f"Couldn't open {target}: {e}")
-    return ActionResult(True, f"Opening {target}.", {"target": exe})
+    return ActionResult(True, f"Opening {target}.", {"target": argv[0] if len(argv) == 1 else " ".join(argv)})
+
+
+def _proc_names(pr: psutil.Process) -> set[str]:
+    """Every name a program may go by: kernel name, executable file name, and argv[0] (a launcher may differ from all three)."""
+    out = {(pr.info.get("name") or "").lower()}
+    for getter in (pr.exe, lambda: (pr.cmdline() or [""])[0]):
+        try:
+            v = getter()
+        except (psutil.Error, OSError):
+            continue
+        if v:
+            out.add(Path(v).name.lower())
+    return {n.removesuffix(".exe") for n in out if n}
+
+
+def _protected_pids() -> set[int]:
+    """Never close JARVIS itself or the programs it was started from, however the request is worded."""
+    pids = {os.getpid()}
+    try:
+        pids |= {a.pid for a in psutil.Process().parents()}
+    except psutil.Error:
+        pass
+    return pids
 
 
 async def app_close(ctx: Ctx, p: dict) -> ActionResult:
     name = p["name"].strip()
-    exe = _alias_map(ctx.cfg).get(name.lower(), name)
+    raw = _alias_map(ctx.cfg).get(name.lower(), name)
+    exe = (P.resolve_app(raw) or raw.split("|")[0]) if not P.IS_WINDOWS else raw
     base = Path(exe).name
     argv = P.close_app(base, p.get("force", False))
     if argv:  # Windows
         r = await ctx.procs.run(argv, timeout=20)
         ok = r.rc == 0
         return ActionResult(ok, f"Closed {name}." if ok else f"Couldn't close {name}: {(r.err or r.out).strip()[:200]}")
-    want = {base.lower(), base.lower().removesuffix(".exe")}
+    wants = {base.lower().removesuffix(".exe")} | {c.lower() for c in raw.split("|")} | {name.lower()}
+    protected = _protected_pids()
     hit = []
     for pr in psutil.process_iter(["name", "pid"]):
-        n = (pr.info["name"] or "").lower()
-        if n in want or n.removesuffix(".exe") in want:
+        if pr.pid in protected:
+            continue
+        if _proc_names(pr) & wants or any(len(w) > 15 and (pr.info.get("name") or "").lower() == w[:15] for w in wants):
             hit.append(pr)
     if not hit:
         return _fail(f"{name} isn't running.")
@@ -121,6 +170,9 @@ async def app_close(ctx: Ctx, p: dict) -> ActionResult:
                 pr.kill()
             except psutil.Error:
                 pass
+    if alive and not p.get("force"):
+        return ActionResult(True, f"Asked {name} to close; it is still shutting down. Say force close {name} if it hangs.",
+                            {"closed": len(gone), "still_running": len(alive)})
     return ActionResult(True, f"Closed {name}.", {"closed": len(hit)})
 
 
@@ -137,11 +189,15 @@ async def app_list(ctx: Ctx, p: dict) -> ActionResult:
 
 # ------------------------------------------------------------------ input
 def _pag():
+    if not P.IS_WINDOWS:
+        ok, why = L.input_support(L.session()["kind"])
+        if not ok:
+            raise RuntimeError(why)
     try:
         import pyautogui
     except (Exception, SystemExit) as e:   # pyautogui calls sys.exit() when tkinter is missing on Linux
         raise RuntimeError(f"mouse/keyboard control is unavailable here: {e}. "
-                           "On Ubuntu install python3-tk (and run under X11, not Wayland).")
+                           "On Ubuntu install python3-tk (sudo apt install python3-tk).")
     pyautogui.FAILSAFE = True
     pyautogui.PAUSE = 0.05
     return pyautogui
@@ -284,25 +340,50 @@ async def shell_run(ctx: Ctx, p: dict) -> ActionResult:
                         {"rc": r.rc, "stdout": r.out, "stderr": r.err, "first_line": first})
 
 
-async def _pkg(ctx: Ctx, argv: list[str], what: str) -> ActionResult:
-    if not shutil.which(argv[0] if argv[0] != "sudo" else "sudo"):
-        return _fail(f"{argv[0]} isn't available on this machine.")
-    r = await ctx.procs.run(argv, timeout=1800)
-    ok = r.rc == 0
-    tail = (r.err or r.out).strip()[-300:]
-    return ActionResult(ok, f"{what} finished." if ok else f"{what} failed: {tail}", {"rc": r.rc, "tail": tail})
+async def _run_pkg(ctx: Ctx, cmds: list[list[str]], what: str) -> ActionResult:
+    tail, rc = "", 0
+    for argv in cmds:
+        if not shutil.which(argv[0]):
+            return _fail(f"{argv[0]} isn't available on this machine.")
+        r = await ctx.procs.run(argv, timeout=1800)
+        rc, tail = r.rc, (r.err or r.out).strip()[-300:]
+        if rc != 0:
+            break
+    ok = rc == 0
+    return ActionResult(ok, f"{what} finished." if ok else f"{what} failed: {tail}", {"rc": rc, "tail": tail})
+
+
+async def _linux_pkg(ctx: Ctx, package: str | None, update: bool, what: str) -> ActionResult:
+    mgr = L.pkg_manager()
+    if mgr is None:
+        return _fail(L.package_help(None, False, False))
+    nopass = (await ctx.procs.run(["sudo", "-n", "true"], timeout=5)).rc == 0 if shutil.which("sudo") else False
+    esc = L.escalation(nopass, L.session()["kind"] != "headless")
+    if esc is None:
+        return _fail(L.package_help(mgr, bool(shutil.which("sudo")), bool(shutil.which("pkexec"))))
+    return await _run_pkg(ctx, [esc + c for c in L.pkg_argv(mgr, package, update=update)], what)
 
 
 async def software_install(ctx: Ctx, p: dict) -> ActionResult:
-    return await _pkg(ctx, P.install_argv(p["package"]), f"Installing {p['package']}")
+    if P.IS_WINDOWS:
+        return await _run_pkg(ctx, [P.install_argv(p["package"])], f"Installing {p['package']}")
+    if not P.PKG_RE.match(p["package"]):
+        return _fail("That isn't a valid package name.")
+    return await _linux_pkg(ctx, p["package"], False, f"Installing {p['package']}")
 
 
 async def software_update(ctx: Ctx, p: dict) -> ActionResult:
-    return await _pkg(ctx, P.install_argv(p["package"], update=True), f"Updating {p['package']}")
+    if P.IS_WINDOWS:
+        return await _run_pkg(ctx, [P.install_argv(p["package"], update=True)], f"Updating {p['package']}")
+    if not P.PKG_RE.match(p["package"]):
+        return _fail("That isn't a valid package name.")
+    return await _linux_pkg(ctx, p["package"], True, f"Updating {p['package']}")
 
 
 async def software_update_all(ctx: Ctx, p: dict) -> ActionResult:
-    return await _pkg(ctx, P.update_all_argv(), "Updating all software")
+    if P.IS_WINDOWS:
+        return await _run_pkg(ctx, P.update_all_argv(), "Updating all software")
+    return await _linux_pkg(ctx, None, True, "Updating all software")
 
 
 # ------------------------------------------------------------------ registration
@@ -349,12 +430,12 @@ def register(reg: Registry, cfg: Config) -> None:
                  {"src": S("str", max_len=500), "dst": S("str", max_len=500)}))
     R(ActionSpec("file.delete", "Delete a file (moved to the JARVIS trash)", file_delete, DESTRUCTIVE,
                  {"path": S("str", max_len=500)}))
-    R(ActionSpec("shell.run", "Run a PowerShell / cmd / bash command", shell_run,
+    R(ActionSpec("shell.run", "Run a shell command (bash on Linux, PowerShell or cmd on Windows)", shell_run,
                  lambda p: P.classify_shell(str(p.get("command", ""))),
                  {"command": S("str", max_len=4000), "shell": S("str", False, "", max_len=12),
                   "timeout": S("int", False, 60, minimum=1, maximum=600), "cwd": S("str", False, None, max_len=500)},
                  timeout=620))
-    R(ActionSpec("software.install", "Install software (winget / apt)", software_install, SENSITIVE,
+    R(ActionSpec("software.install", "Install software (apt, dnf, pacman or zypper; winget on Windows)", software_install, SENSITIVE,
                  {"package": S("str", max_len=80)}, alexa="approval", resources=lambda p: ["software"], timeout=1850))
     R(ActionSpec("software.update", "Update one package", software_update, SENSITIVE,
                  {"package": S("str", max_len=80)}, alexa="approval", resources=lambda p: ["software"], timeout=1850))

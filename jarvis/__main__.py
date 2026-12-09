@@ -38,13 +38,40 @@ def cmd_doctor(cfg: Config, a) -> int:
     def row(name, ok, detail, required=False):
         rows.append((name, ok, detail, required))
     row("Python", sys.version_info >= (3, 11), sys.version.split()[0], True)
-    ok, why = core.brain.codex.available()
+    ok, why = core.brain.codex.refresh()
     row("Codex CLI (ChatGPT brain)", ok, why)
     eng, st = pick_engine(cfg, [])
     row("Speech recognition", eng is not None, st)
     tok, tw = TTS().available()
     row("Text to speech", tok, tw)
-    row("Desktop window browser (Edge/Chrome)", bool(find_browser()), find_browser() or "none found; the UI will open in your default browser")
+    row("Desktop window browser (Chrome/Chromium/Edge)", bool(find_browser()), find_browser() or "none found; the UI will open as a tab in your default browser (Firefox works, as a tab)")
+    if not sys.platform.startswith("win"):
+        from . import linuxenv as L
+        sess = L.session()
+        kind = sess["kind"]
+        row("Desktop session", kind != "headless", f"{kind}{' (' + sess['desktop'] + ')' if sess['desktop'] else ''}"
+            + ("" if kind != "headless" else ": no DISPLAY/WAYLAND_DISPLAY, so no window, screenshots or mouse/keyboard"))
+        shot = L.screenshot_commands(kind, "x.png") if kind == "wayland" else []
+        if kind == "wayland":
+            row("Screenshots", bool(shot), shot[0][0] if shot else L.screenshot_hint("wayland"))
+        elif kind == "x11":
+            row("Screenshots", True, "built-in X11 capture")
+        ok_in, why_in = L.input_support(kind)
+        tk = True
+        try:
+            import tkinter  # noqa: F401  (pyautogui needs it on Linux)
+        except Exception:
+            tk = False
+        row("Mouse and keyboard control", ok_in and tk, why_in if not ok_in else ("X11 session" if tk else "install python3-tk (sudo apt install python3-tk)"))
+        mgr = L.pkg_manager()
+        sudo_ok = False
+        if shutil.which("sudo"):
+            import subprocess
+            sudo_ok = subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0
+        esc = L.escalation(sudo_ok, kind != "headless")
+        row("Installing software", bool(mgr and esc),
+            f"{mgr}, via {'passwordless sudo' if esc == ['sudo', '-n'] else 'a pkexec password dialog'}" if mgr and esc
+            else L.package_help(mgr, bool(shutil.which("sudo")), bool(shutil.which("pkexec"))))
     row("SSH key for remote Ubuntu", core.remote.key_path.exists(), str(core.remote.key_path))
     row("Alexa skill ID configured", bool(cfg.alexa_skill_ids), ", ".join(cfg.alexa_skill_ids) or "set it in Settings after creating the skill")
     row("Tailscale (free public HTTPS for Alexa)", bool(shutil.which("tailscale")), shutil.which("tailscale") or "not installed")

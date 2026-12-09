@@ -86,6 +86,7 @@ class Jarvis:
     async def start(self) -> None:
         if self._loop_task is None:
             self._loop_task = asyncio.create_task(self._run_forever(), name="jarvis-runner")
+            asyncio.get_running_loop().run_in_executor(None, self.brain.codex.refresh)   # is Codex signed in? (non-blocking)
 
     async def stop(self) -> None:
         if self._loop_task:

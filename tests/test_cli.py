@@ -42,3 +42,18 @@ def test_token_cli_creates_scoped_token(tmp_path):
     r = run(home, "token", "create", "--name", "sm", "--scope", "bridge.agent")
     assert r.returncode == 0 and r.stdout.strip().startswith("jv_")
     assert run(home, "token", "create", "--name", "x", "--scope", "root").returncode != 0
+
+
+def test_doctor_reports_linux_desktop_session_and_how_installs_would_work(tmp_path):
+    home = tmp_path / "h"
+    run(home, "init")
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE")}
+    r = subprocess.run([sys.executable, "-m", "jarvis", "--home", str(home), "doctor"], capture_output=True, text=True,
+                       env={**env, "JARVIS_HOME": str(home)}, timeout=60)
+    assert "Desktop session: headless" in r.stdout and "no DISPLAY" in r.stdout
+    assert "Mouse and keyboard control" in r.stdout and "Installing software" in r.stdout
+    env["WAYLAND_DISPLAY"] = "wayland-0"
+    r = subprocess.run([sys.executable, "-m", "jarvis", "--home", str(home), "doctor"], capture_output=True, text=True,
+                       env={**env, "JARVIS_HOME": str(home)}, timeout=60)
+    assert "Desktop session: wayland" in r.stdout
+    assert "Xorg" in r.stdout                                  # tells you how to get mouse/keyboard control back

@@ -1,6 +1,6 @@
 # Aiden: Ubuntu and Server Manager
 
-JARVIS runs on Dean's PC. Aiden's side has two small jobs: **let Dean's JARVIS use an Ubuntu machine** (optional), and **connect Server Manager to the bridge** (the main one). JARVIS never takes over Server Manager's responsibilities, and it does not touch production infrastructure unless you authorise it.
+JARVIS runs on Dean's Linux desktop. Aiden's side has two small jobs: **let Dean's JARVIS use an Ubuntu machine** (optional), and **connect Server Manager to the bridge** (the main one). JARVIS never takes over Server Manager's responsibilities, and it does not touch production infrastructure unless you authorise it.
 
 ## A. Connect Server Manager (recommended path)
 
@@ -9,7 +9,7 @@ Follow [SERVER-MANAGER-BRIDGE.md](SERVER-MANAGER-BRIDGE.md). Server Manager poll
 ## B. Let JARVIS run commands on an Ubuntu machine (optional)
 
 1. On Dean's PC, open JARVIS → **Computers** → copy **JARVIS's SSH public key**.
-2. On the Ubuntu machine, as the account JARVIS should use (prefer a non-root user):
+2. On the Ubuntu machine, as the account JARVIS should use (a non-root user is strongly preferred):
 
    ```bash
    mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -29,12 +29,12 @@ JARVIS uses SSH keys only (no passwords), pins the host key, and refuses to conn
 
 Revoke anytime with **Revoke** in JARVIS, and remove the key from `authorized_keys`.
 
-## C. Running JARVIS itself on Ubuntu (development or a headless host)
+## C. Running JARVIS itself on a Linux machine (development, or a headless host)
 
 ```bash
-bash scripts/install-ubuntu.sh        # venv in ~/.local/share/jarvis-env, jarvis init
-~/.local/share/jarvis-env/bin/jarvis doctor
-~/.local/share/jarvis-env/bin/jarvis run --no-ui
+bash scripts/install.sh --no-autostart
+jarvis doctor
+jarvis run --no-ui          # UI on http://127.0.0.1:8765, token in ~/.jarvis/admin.token
 ```
 
-The script installs `espeak-ng` and `python3-tk` with `sudo apt` only if you answer yes. To keep it running, copy `scripts/jarvis.service` to `~/.config/systemd/user/` and run `systemctl --user enable --now jarvis`.
+Full guide: [INSTALL.md](INSTALL.md). On a headless host `jarvis doctor` will report "Desktop session: headless": the web UI, Alexa, Server Manager bridge, files, shell and SSH all still work; screenshots, mouse/keyboard and the app window do not exist without a display. To keep it running use the systemd user unit from the install script (`bash scripts/install.sh --autostart`) and run `loginctl enable-linger $USER` so it survives logout.

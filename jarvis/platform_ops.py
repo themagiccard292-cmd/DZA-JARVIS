@@ -20,10 +20,7 @@ DEFAULT_ALIASES_WINDOWS = {
     "task manager": "taskmgr.exe", "terminal": "wt.exe", "powershell": "powershell.exe", "vs code": "code",
     "code": "code", "spotify": "spotify.exe", "word": "winword.exe", "excel": "excel.exe",
 }
-DEFAULT_ALIASES_LINUX = {
-    "firefox": "firefox", "chrome": "google-chrome", "terminal": "gnome-terminal", "calculator": "gnome-calculator",
-    "text editor": "gedit", "files": "nautilus", "vs code": "code", "code": "code", "settings": "gnome-control-center",
-}
+from .linuxenv import LINUX_ALIASES as DEFAULT_ALIASES_LINUX  # noqa: E402  (candidates separated by '|')
 
 DANGEROUS = re.compile(
     r"(\brm\s+(-[a-z]*r[a-z]*|-[a-z]*f[a-z]*)\b|\bmkfs\b|\bdd\s+if=|\bformat\b\s+[a-z]:|\bdel\b.*\s/[sq]\b|"
@@ -36,6 +33,15 @@ def aliases(platform_is_windows: bool, custom: dict[str, str] | None = None) -> 
     base = dict(DEFAULT_ALIASES_WINDOWS if platform_is_windows else DEFAULT_ALIASES_LINUX)
     base.update({k.lower(): v for k, v in (custom or {}).items()})
     return base
+
+
+def resolve_app(exe: str, windows: bool = IS_WINDOWS, which=None) -> str | None:
+    """Linux: turn 'gnome-calculator|kcalc' into the first installed candidate. Windows: unchanged."""
+    if windows:
+        return exe
+    import shutil
+    from .linuxenv import resolve_candidate
+    return resolve_candidate(exe, which or shutil.which)
 
 
 def classify_shell(command: str) -> str:
@@ -80,22 +86,26 @@ def close_app(name: str, force: bool = False, windows: bool = IS_WINDOWS) -> lis
     return None
 
 
-def install_argv(package: str, update: bool = False, windows: bool = IS_WINDOWS) -> list[str]:
+def install_argv(package: str, update: bool = False, windows: bool = IS_WINDOWS, *, manager: str = "apt",
+                 escalate: tuple[str, ...] | list[str] = ("sudo", "-n")) -> list[str]:
+    """One command for installing/upgrading `package`. Linux: privilege prefix + package manager (see linuxenv)."""
     if not PKG_RE.match(package):
         raise ValueError("invalid package name")
     if windows:
         verb = "upgrade" if update else "install"
         return ["winget", verb, "--id", package, "-e", "--silent",
                 "--accept-package-agreements", "--accept-source-agreements"]
-    if update:
-        return ["sudo", "-n", "apt-get", "install", "--only-upgrade", "-y", package]
-    return ["sudo", "-n", "apt-get", "install", "-y", package]
+    from .linuxenv import pkg_argv
+    return list(escalate) + pkg_argv(manager, package, update=update)[0]
 
 
-def update_all_argv(windows: bool = IS_WINDOWS) -> list[str]:
+def update_all_argv(windows: bool = IS_WINDOWS, *, manager: str = "apt",
+                    escalate: tuple[str, ...] | list[str] = ("sudo", "-n")) -> list[list[str]]:
+    """Commands to run in order."""
     if windows:
-        return ["winget", "upgrade", "--all", "--silent", "--accept-package-agreements", "--accept-source-agreements"]
-    return ["sudo", "-n", "apt-get", "upgrade", "-y"]
+        return [["winget", "upgrade", "--all", "--silent", "--accept-package-agreements", "--accept-source-agreements"]]
+    from .linuxenv import pkg_argv
+    return [list(escalate) + c for c in pkg_argv(manager, None)]
 
 
 def tts_argv(text: str, windows: bool = IS_WINDOWS, which=None) -> tuple[list[str], dict[str, str]] | None:

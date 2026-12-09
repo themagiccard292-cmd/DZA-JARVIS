@@ -326,12 +326,13 @@ $("verify-audit").addEventListener("click", act(async () => { const r = await ap
 function capRow(name, state, detail) { return h("div", { class: "cap" }, h("b", {}, name), badge(state.label, state.cls), h("span", {}, detail)); }
 const WORKS = { label: "working", cls: "ok" }, WAITING = (l = "needs setup") => ({ label: l, cls: "warn" });
 async function loadSettings() {
+  await api("/api/brain/refresh", "POST").catch(() => {});          // re-ask the Codex CLI whether it is signed in
   const [st, set, prefs, users] = await Promise.all([api("/api/state"), api("/api/settings"), api("/api/prefs"), api("/api/alexa/users")]);
   S.state = st; renderChrome();
   const v = st.voice, caps = clear($("caps"));
   const authDev = (await api("/api/devices")).filter((d) => d.authorized).length;
   caps.append(capRow("Commands and computer control", WORKS, "Built-in command understanding: apps, files, shell, screenshots, system status, software. Sensitive actions ask first."));
-  caps.append(capRow("ChatGPT understanding", st.brain.codex ? WORKS : WAITING("not signed in"), st.brain.codex ? "Codex is signed in; it plans, JARVIS decides what is allowed." : `${st.brain.codex_detail} Everything else still works without it.`));
+  caps.append(capRow("ChatGPT understanding", st.brain.codex ? WORKS : WAITING("not signed in"), st.brain.codex ? "Codex is signed in; it plans, JARVIS decides what is allowed." : `${st.brain.codex_detail}. Everything else still works without it.`));
   caps.append(capRow("Speech recognition", v.stt_available ? WORKS : WAITING("not installed"), v.stt));
   caps.append(capRow("Spoken replies", v.tts_available ? WORKS : WAITING("not installed"), v.tts));
   caps.append(capRow("Wake word “Hey JARVIS”", v.wake_word_enabled ? (v.stt_available ? WORKS : WAITING("needs speech engine")) : { label: "off", cls: "unknown" }, v.wake_word_enabled ? "Enabled; listens only while the microphone switch on the Console is on." : "Off by default. Turn it on below, then switch listening on in the Console."));
@@ -465,7 +466,7 @@ function renderVoiceHint() {
   const v = S.state && S.state.voice; if (!v) return;
   const ok = v.stt_available;
   $("ptt").disabled = !ok; $("mic-live").disabled = !ok || !v.wake_word_enabled;
-  $("voice-hint").textContent = !ok ? `Speech recognition isn't installed (${v.stt}). Typing still works. See docs/INSTALL-DEAN.md.` :
+  $("voice-hint").textContent = !ok ? `Speech recognition isn't installed (${v.stt}). Typing still works. See docs/INSTALL.md.` :
     !v.wake_word_enabled ? "Hold the button, or hold Space, and speak. Turn on the wake word in Settings to listen for “Hey JARVIS”." :
     "Hold the button or Space to talk, or switch listening on and say “Hey JARVIS”. Replies are spoken on this computer.";
   if (!v.tts_available) $("voice-hint").textContent += " Spoken replies are unavailable: " + v.tts;

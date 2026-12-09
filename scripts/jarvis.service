@@ -1,17 +1,20 @@
-# systemd user unit. Install:
+# systemd *user* unit: starts the JARVIS backend when your graphical session starts.
 #   mkdir -p ~/.config/systemd/user && cp scripts/jarvis.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload && systemctl --user enable --now jarvis
-#   journalctl --user -u jarvis -f
+#   journalctl --user -u jarvis -f        # logs
+# Open the window any time with:  jarvis ui   (or the "JARVIS" entry in your applications menu).
 [Unit]
 Description=J.A.R.V.I.S. assistant
-After=network-online.target
+# Wait for the desktop: opening apps, screenshots and spoken replies need its display and audio.
+After=graphical-session.target
+PartOf=graphical-session.target
 
 [Service]
 ExecStart=%h/.local/share/jarvis-env/bin/jarvis run --no-ui
 Restart=on-failure
 RestartSec=5
-# the admin interface binds to loopback only; the public gateway is on :8766 (expose with a tunnel if you need it)
-NoNewPrivileges=yes
+# The admin interface binds to 127.0.0.1 only. The public gateway (:8766) is what a tunnel may expose.
+# NoNewPrivileges is left off on purpose: installing software uses sudo/pkexec when you approve it.
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target

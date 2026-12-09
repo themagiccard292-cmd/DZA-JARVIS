@@ -1,7 +1,7 @@
 # Installs JARVIS for the current Windows user. No administrator rights needed.
-# Usage:  powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
+# Usage:  powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 $ErrorActionPreference = "Stop"
-$repo = Split-Path -Parent $PSScriptRoot
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $envDir = Join-Path $env:LOCALAPPDATA "JARVIS-env"
 
 function Find-Python {

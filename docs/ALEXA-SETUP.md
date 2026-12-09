@@ -8,28 +8,29 @@ Plan about 30 minutes the first time. Amazon moves buttons around, so names belo
 
 ## 1. Start JARVIS and check it
 
-```powershell
-jarvis run
+```bash
+jarvis run          # or: systemctl --user start jarvis
 ```
 
 ## 2. Give Amazon a public HTTPS address (Tailscale Funnel, free)
 
-1. Install Tailscale from tailscale.com and sign in. In the Tailscale admin console, under **DNS**, turn on **MagicDNS** and **HTTPS Certificates**.
-2. In PowerShell:
+1. Install Tailscale for your distribution ([tailscale.com/download/linux](https://tailscale.com/download/linux)) and sign in with `sudo tailscale up`. In the Tailscale admin console, under **DNS**, turn on **MagicDNS** and **HTTPS Certificates**.
+2. Let your normal user manage Tailscale (Tailscale otherwise only lets root change its settings, [details](https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission)), then turn Funnel on for JARVIS's public port:
 
-   ```powershell
+   ```bash
+   sudo tailscale set --operator=$USER
    tailscale funnel --bg 8766
    tailscale funnel status
    ```
 
-   The first run tells you what to enable if Funnel isn't allowed on your tailnet yet. `status` prints your address, like `https://dean-pc.tail1234.ts.net`. Funnel serves HTTPS on port 443, which Alexa requires, with a certificate Amazon trusts.
-3. Check from your phone (off Wi-Fi) or any browser: `https://dean-pc.tail1234.ts.net/healthz` should answer. `https://…/api/state` must give "not found". Only `/alexa`, `/bridge/v1/*` and `/healthz` exist on this port; the control interface stays on 127.0.0.1:8765 and is never exposed.
+   If it says Funnel isn't available / the `funnel` attribute is not set, that is a tailnet policy switch, not a command problem: the first `funnel` run prints a link to enable it, or add the `funnel` node attribute in the admin console's access controls. `status` prints your address, like `https://my-pc.tail1234.ts.net`. Funnel serves HTTPS on port 443, which Alexa requires, with a certificate Amazon trusts. See [Tailscale's Funnel reference](https://tailscale.com/docs/reference/tailscale-cli/funnel).
+3. Check from your phone (off Wi-Fi) or `curl`: `curl https://my-pc.tail1234.ts.net/healthz` should answer, and `curl -i https://my-pc.tail1234.ts.net/api/state` must give "not found". Only `/alexa`, `/bridge/v1/*` and `/healthz` exist on this port; the control interface stays on 127.0.0.1:8765 and is never exposed.
 
 JARVIS → Settings → Amazon Alexa also shows this address once Tailscale is logged in.
 
 *Alternative:* `cloudflared tunnel --url http://127.0.0.1:8766` gives a temporary `trycloudflare.com` address that changes every time you restart it, so you would have to update the skill endpoint each time. Not recommended, and not tested here.
 
-To stop exposing JARVIS at any time: `tailscale funnel reset`.
+To stop exposing JARVIS at any time: `tailscale funnel reset`. (If JARVIS isn't running, Funnel just returns an error; nothing is exposed that isn't JARVIS's own gateway.)
 
 ## 3. Create the skill
 
@@ -85,7 +86,7 @@ The code works once, only for that task, expires after 2 minutes, and five wrong
 
 | Symptom | Check |
 |---|---|
-| "There was a problem with the requested skill's response" | JARVIS isn't running, Funnel is off (`tailscale funnel status`), or the endpoint path lacks `/alexa` |
+| "There was a problem with the requested skill's response" | JARVIS isn't running (`systemctl --user status jarvis`), Funnel is off (`tailscale funnel status`), or the endpoint path lacks `/alexa` |
 | Alexa says the account isn't linked | approve it in Settings → Alexa accounts |
 | Nothing arrives; Settings → Logs shows `alexa.request refused` | skill ID not set or mistyped; look at the audit detail |
 | Console says it can't reach the endpoint | certificate type must be *trusted CA*; the URL must be `https` on port 443 |
@@ -95,7 +96,7 @@ JARVIS → Logs → Audit log records every Alexa request (the account appears o
 
 ## Optional: deploy with ASK CLI
 
-`alexa-skill/skill-package/` is a complete skill package (`skill.json` plus the interaction model). Replace `REPLACE-WITH-YOUR-HOST.ts.net` in `skill.json`, run `ask configure`, then `ask deploy` from `alexa-skill/`. This path was not tested here; the console steps above are the supported route.
+`alexa-skill/skill-package/` is a complete skill package (`skill.json` plus the interaction model). Replace `REPLACE-WITH-YOUR-HOST.ts.net` in `skill.json`, install the ASK CLI (`npm install -g ask-cli`), run `ask configure`, then `ask deploy` from `alexa-skill/`. This path was not tested here; the console steps above are the supported route.
 
 ## Account linking (not used)
 

@@ -40,7 +40,7 @@ def test_windows_shell_and_open_have_no_injection_surface():
     assert P.close_app("chrome", windows=True) == ["taskkill", "/IM", "chrome.exe"]
     assert P.close_app("chrome", True, windows=True)[-1] == "/F"
     assert P.install_argv("Mozilla.Firefox", windows=True)[:3] == ["winget", "install", "--id"]
-    assert P.install_argv("htop", windows=False)[:4] == ["sudo", "-n", "apt-get", "install"]
+    assert P.install_argv("htop", windows=False)[:5] == ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get"]
     tts, env = P.tts_argv("hello; calc", windows=True)
     assert "calc" not in " ".join(tts) and env["JARVIS_SAY"] == "hello; calc"
 

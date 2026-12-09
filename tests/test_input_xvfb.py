@@ -1,4 +1,5 @@
 """Real mouse/keyboard + screenshot against a virtual X display (skipped where xvfb is missing)."""
+import os
 import shutil
 import subprocess
 import sys
@@ -43,7 +44,8 @@ SCRIPT = textwrap.dedent('''
 
 def test_mouse_keyboard_screenshot_on_virtual_display(tmp_path):
     root = Path(__file__).resolve().parents[1]
-    r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x800x24", sys.executable, "-c", SCRIPT, str(tmp_path)],
+    clean_env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "XDG_SESSION_TYPE")}   # test the X11 path even on a Wayland desktop
+    r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x800x24", sys.executable, "-c", SCRIPT, str(tmp_path)], env=clean_env,
                        capture_output=True, text=True, timeout=60, cwd=root)
     line = [l for l in r.stdout.splitlines() if l.startswith("RESULT")]
     assert line, r.stdout + r.stderr

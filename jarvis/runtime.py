@@ -48,7 +48,7 @@ def build(cfg: Config, **kw):
 
 
 def find_browser() -> str | None:
-    cands = ["msedge", "microsoft-edge", "google-chrome", "chromium", "chrome"]
+    """A Chromium-family browser, which can open JARVIS as its own chromeless window (--app). Firefox has no such mode."""
     if sys.platform.startswith("win"):
         for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
             if base:
@@ -56,22 +56,38 @@ def find_browser() -> str | None:
                     p = Path(base) / rel
                     if p.exists():
                         return str(p)
-    for c in cands:
-        if shutil.which(c):
-            return shutil.which(c)
+    for c in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser",
+              "msedge", "chrome"):
+        found = shutil.which(c)
+        if found:
+            return found
     return None
 
 
+def is_snap(exe: str) -> bool:
+    """Snap-confined browsers can't use a profile folder under a hidden directory such as ~/.jarvis."""
+    try:
+        return "/snap/" in os.path.realpath(exe) or exe.startswith("/snap/")
+    except OSError:
+        return False
+
+
+def browser_argv(exe: str, url: str, profile: Path) -> list[str]:
+    argv = [exe, f"--app={url}", "--window-size=1500,940", "--no-first-run", "--disable-features=Translate", "--class=JARVIS"]
+    if not is_snap(exe):
+        argv.insert(2, f"--user-data-dir={profile}")
+    return argv
+
+
 def open_ui(cfg: Config, token: str) -> str:
-    """Open JARVIS in its own chromeless window. The token rides in the URL *fragment*, which browsers never send."""
+    """Open JARVIS in its own window. The token rides in the URL *fragment*, which browsers never send anywhere."""
     url = f"http://127.0.0.1:{cfg.admin_port}/#token={token}"
     exe = find_browser()
     if exe:
-        subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={cfg.home / 'ui-profile'}", "--window-size=1500,940",
-                          "--no-first-run", "--disable-features=Translate"],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(browser_argv(exe, url, cfg.home / "ui-profile"), stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     else:
-        webbrowser.open(url)
+        webbrowser.open(url)           # xdg-open: Firefox etc. open it as a normal tab
     return url
 
 

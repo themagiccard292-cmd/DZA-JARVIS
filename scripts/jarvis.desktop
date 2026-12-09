@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=JARVIS
+Comment=Open the JARVIS window (JARVIS itself keeps running in the background)
+Exec=%h/.local/share/jarvis-env/bin/jarvis ui
+Icon=utilities-terminal
+Terminal=false
+Categories=Utility;
+StartupWMClass=JARVIS

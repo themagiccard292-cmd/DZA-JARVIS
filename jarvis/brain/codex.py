@@ -11,6 +11,7 @@ import asyncio
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -38,13 +39,34 @@ class BrainUnavailable(RuntimeError):
 class CodexBrain:
     def __init__(self, cfg: Config, registry: Registry):
         self.cfg, self.registry = cfg, registry
+        self._login: tuple[bool, str] | None = None        # result of the last `codex login status`
+
+    def refresh(self) -> tuple[bool, str]:
+        """Ask the Codex CLI whether it is signed in (blocking: run it in a thread). JARVIS never reads Codex's credentials;
+        it only sees the CLI's own yes/no answer."""
+        exe = shutil.which(self.cfg.codex_command)
+        if not exe:
+            self._login = None
+            return self.available()
+        try:
+            r = subprocess.run([exe, "login", "status"], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+            self._login = (r.returncode == 0, " ".join((r.stdout or r.stderr).split())[:120])
+        except (OSError, subprocess.TimeoutExpired) as e:
+            self._login = (False, f"could not check sign-in: {e}")
+        return self.available()
 
     def available(self) -> tuple[bool, str]:
         if not self.cfg.codex_enabled:
             return False, "Codex brain is disabled in settings"
         if not shutil.which(self.cfg.codex_command):
-            return False, f"'{self.cfg.codex_command}' not found. Install Codex CLI and run 'codex login' (sign in with ChatGPT)"
-        return True, "codex found (login state is checked when it runs)"
+            return False, (f"'{self.cfg.codex_command}' not found. Install the Codex CLI, then run 'codex login' and "
+                           "choose Sign in with ChatGPT")
+        if self._login is None:
+            return True, "codex is installed; sign-in not checked yet"
+        signed_in, detail = self._login
+        if not signed_in:
+            return False, f"Codex is installed but not signed in. Run 'codex login' and choose Sign in with ChatGPT. ({detail})"
+        return True, f"Codex signed in: {detail}" if detail else "Codex signed in"
 
     def build_prompt(self, text: str, history: list[dict], principal: str) -> str:
         catalog = [{"action": c["name"], "params": c["params"], "what": c["description"]} for c in self.registry.catalog()
