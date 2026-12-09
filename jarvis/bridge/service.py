@@ -174,6 +174,7 @@ class BridgeService:
 
     def list(self, status: str | None = None, limit: int = 100) -> list[dict]:
         self.expire_due()
+        limit = max(1, min(int(limit), 500))      # SQLite treats a negative LIMIT as "no limit"
         if status:
             rows = self.db.query("SELECT * FROM bridge_requests WHERE status=? ORDER BY num DESC LIMIT ?", (status, limit))
         else:
@@ -216,6 +217,7 @@ class BridgeService:
     # ------------------------------------------------------------------ agent side
     def pending_for_agent(self, limit: int = 20) -> list[dict]:
         self.expire_due()
+        limit = max(1, min(int(limit), 100))
         rows = self.db.query("SELECT * FROM bridge_requests WHERE status='pending' ORDER BY priority, created LIMIT ?", (limit,))
         return [self.public_view(_row(r)) for r in rows]
 

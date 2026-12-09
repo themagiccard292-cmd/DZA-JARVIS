@@ -123,7 +123,12 @@ class Jarvis:
                 break
             if t["id"] in self._running:
                 continue
-            spec = self.registry.get(t["action"])
+            try:
+                spec = self.registry.get(t["action"])
+            except ValidationError as e:        # stored by another version: fail it rather than stall the queue
+                self.tasks.set_status(t["id"], T.FAILED, error=str(e))
+                self.audit.record(t["origin"], t["action"], "failed", task_id=t["id"], detail=str(e))
+                continue
             held: list[str] = []
             ok = True
             for r in spec.resources(t["params"]):

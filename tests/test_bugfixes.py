@@ -1,4 +1,6 @@
 """Regression tests for bugs found in the bug hunt. Each one failed before its fix."""
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -58,3 +60,92 @@ async def test_public_gateway_survives_odd_content_length(cfg, clock):
              "server": ("b", 80)}
     await app(scope, receive, send)
     assert sent[0]["status"] < 500
+
+
+# ------------------------------------------------------------------ Alexa verification
+import httpx  # noqa: E402
+
+from jarvis.alexa.verify import AlexaVerificationError, AlexaVerifier  # noqa: E402
+
+CERT_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert.pem"
+
+
+@pytest.mark.parametrize("exc", [httpx.ConnectError("down"), httpx.ReadTimeout("slow"),
+                                 httpx.HTTPStatusError("404", request=httpx.Request("GET", CERT_URL),
+                                                       response=httpx.Response(404))])
+async def test_unfetchable_certificate_is_a_verification_failure_not_a_500(exc):
+    async def fetcher(url):
+        raise exc
+
+    v = AlexaVerifier(["amzn1.ask.skill.x"], fetcher=fetcher, roots=[])
+    with pytest.raises(AlexaVerificationError):
+        await v.verify({"signaturecertchainurl": CERT_URL, "signature-256": "AAAA"}, b"{}")
+
+
+# ------------------------------------------------------------------ bridge limits
+def test_bridge_list_limit_is_clamped(cfg, clock):
+    jv = Jarvis(cfg, clock=clock)
+    # direct inserts keep this independent of the submit() signature
+    for i in range(3):
+        jv.bridge.db.execute(
+            "INSERT INTO bridge_requests(id,num,action,params,priority,status,dedupe_key,resource,mutating,requested_by,summary,"
+            "created,updated,expires) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (f"id{i}", i + 1, "minecraft.status", "{}", 3, "pending", f"k{i}", "minecraft", 0, "desktop", "s",
+             clock(), clock(), clock() + 999))
+    assert len(jv.bridge.list("pending", limit=-1)) == 1                  # -1 meant "no limit" to SQLite
+    assert len(jv.bridge.pending_for_agent(-1)) == 1
+
+
+# ------------------------------------------------------------------ file actions
+import time as _time  # noqa: E402
+
+from jarvis.actions import local  # noqa: E402
+from jarvis.actions.registry import Ctx  # noqa: E402
+
+
+def test_jarvis_own_secrets_are_never_reachable_through_file_actions(cfg, tmp_path):
+    cfg.allowed_roots = [str(tmp_path)]                   # an authorized folder that happens to contain JARVIS's home
+    for secret in ("admin.token", "profile_dean.db", "keys/id_ed25519", "config.json"):
+        with pytest.raises(PermissionError):
+            local.resolve_in_roots(cfg, str(cfg.home / secret))
+    with pytest.raises(PermissionError):
+        local.resolve_in_roots(cfg, str(cfg.home))        # nor the folder itself
+    assert local.resolve_in_roots(cfg, str(cfg.files_dir / "notes.txt"))          # its working folders stay usable
+    assert local.resolve_in_roots(cfg, str(cfg.screenshots_dir / "shot.png"))
+    assert local.resolve_in_roots(cfg, str(tmp_path / "elsewhere.txt"))
+
+
+@pytest.mark.parametrize("raw", ["a\x00b", "~no_such_user_zz/x"])
+def test_unresolvable_paths_are_a_clean_refusal(cfg, raw):
+    with pytest.raises(PermissionError):
+        local.resolve_in_roots(cfg, raw)
+
+
+async def test_trash_never_overwrites_an_earlier_deletion(cfg, clock, monkeypatch):
+    jv = Jarvis(cfg, clock=clock)
+    monkeypatch.setattr(local.time, "time", lambda: 1_800_000_000.0)             # both deletions in the same second
+    ctx = Ctx(jv, {"id": "t"}, "desktop")
+    a, b = cfg.files_dir / "a" / "x.txt", cfg.files_dir / "b" / "x.txt"
+    for f, text in ((a, "first"), (b, "second")):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+        assert (await local.file_delete(ctx, {"path": str(f)})).ok
+    kept = sorted(p.read_text() for p in (cfg.home / "trash").iterdir())
+    assert kept == ["first", "second"]
+
+
+# ------------------------------------------------------------------ runner
+async def test_one_unknown_queued_action_cannot_block_the_whole_queue(cfg, clock):
+    """e.g. a task stored by an older version whose action no longer exists."""
+    jv = Jarvis(cfg, clock=clock)
+    bad, _ = jv.tasks.submit("removed.in.this.version", {}, "desktop", dedupe=False)
+    good = jv.submit_action("system.status", {}, "desktop").task
+    await jv.tick()
+    for _ in range(50):
+        if jv.tasks.get(good["id"])["status"] == T.COMPLETED:
+            break
+        await asyncio.sleep(0.05)
+        await jv.tick()
+    assert jv.tasks.get(good["id"])["status"] == T.COMPLETED
+    b = jv.tasks.get(bad["id"])
+    assert b["status"] == T.FAILED and "removed.in.this.version" in b["error"]

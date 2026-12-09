@@ -22,16 +22,32 @@ MAX_READ = 200_000
 # ------------------------------------------------------------------ path safety
 def resolve_in_roots(cfg: Config, raw: str) -> Path:
     roots = cfg.effective_roots()
-    p = Path(raw).expanduser()
-    if not p.is_absolute():
-        p = roots[0] / p
-    resolved = p.resolve()                       # follows symlinks => no escape through links
+    try:
+        p = Path(raw).expanduser()
+        if not p.is_absolute():
+            p = roots[0] / p
+        resolved = p.resolve()                   # follows symlinks => no escape through links
+    except (ValueError, RuntimeError, OSError):  # NUL bytes, "~nosuchuser", symlink loops
+        raise PermissionError(f"'{raw[:80]}' is not a usable path") from None
+    _refuse_own_data(cfg, resolved, raw)
     rn = os.path.normcase(str(resolved))
     for r in roots:
         root_n = os.path.normcase(str(r))
         if rn == root_n or rn.startswith(root_n.rstrip(os.sep) + os.sep):
             return resolved
     raise PermissionError(f"'{raw}' is outside the authorized folders ({', '.join(map(str, roots))})")
+
+
+def _refuse_own_data(cfg: Config, resolved: Path, raw: str) -> None:
+    """JARVIS's home holds the admin token, SSH keys and databases. An authorized folder that happens to contain it
+    (say the whole home directory) must not turn file actions into a way to read or rewrite them."""
+    home = cfg.home.expanduser().resolve()
+    if resolved != home and home not in resolved.parents:
+        return
+    usable = [cfg.files_dir, cfg.screenshots_dir, home / "trash"]
+    if any(resolved == u.resolve() or u.resolve() in resolved.parents for u in usable):
+        return
+    raise PermissionError(f"'{raw}' is JARVIS's own data folder; files there are off limits")
 
 
 def _fail(msg: str, **data) -> ActionResult:
@@ -318,6 +334,10 @@ async def file_delete(ctx: Ctx, p: dict) -> ActionResult:
     trash = ctx.cfg.home / "trash"
     trash.mkdir(parents=True, exist_ok=True)
     dest = trash / f"{int(time.time())}-{f.name}"
+    n = 1
+    while dest.exists() or dest.is_symlink():    # never overwrite something deleted earlier
+        n += 1
+        dest = trash / f"{int(time.time())}-{n}-{f.name}"
     shutil.move(str(f), str(dest))
     return ActionResult(True, f"Moved {f.name} to the JARVIS trash.", {"trashed_to": str(dest)})
 

@@ -2,7 +2,7 @@
 
 Built and tested in a Linux container with a fake clock, a fake Codex (a stub script), a synthetic Amazon PKI plus Amazon's real certificate chain, a loopback SSH server, and Chromium driven by Playwright.
 
-## Verified by automated tests (222)
+## Verified by automated tests (248)
 
 - Security: policy matrix, approvals, one-time code (single use, task-bound, expiry, lockout), emergency stop (kills processes, cancels tasks and bridge requests, persists), hash-chained audit with redaction, token scopes.
 - Tasks: queue, priorities, dedupe, resource locks, cancellation; scheduler (interval, daily, weekly, once; missed runs not replayed; destructive never pre-approved).

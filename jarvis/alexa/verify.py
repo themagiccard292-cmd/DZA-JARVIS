@@ -136,7 +136,12 @@ class AlexaVerifier:
         hit = self._cache.get(url)
         if hit and now < hit[1]:
             return hit[0]
-        pem = await self.fetcher(url)
+        try:
+            pem = await self.fetcher(url)
+        except AlexaVerificationError:
+            raise
+        except Exception as e:     # network down, 404, timeout... must count as a failed request, never a 500
+            raise AlexaVerificationError(f"could not fetch the signing certificate ({type(e).__name__})", 400) from e
         leaf = verify_chain(pem, self.roots, datetime.fromtimestamp(now, timezone.utc))
         self._cache[url] = (leaf, min(leaf.not_valid_after_utc.timestamp(), now + 3600))
         return leaf
@@ -156,6 +161,8 @@ class AlexaVerifier:
             env = json.loads(body)
         except ValueError:
             raise AlexaVerificationError("body is not JSON")
+        if not isinstance(env, dict) or not isinstance(env.get("request"), dict):
+            raise AlexaVerificationError("body is not an Alexa request")
         check_timestamp(env, now)
         app_id = ((env.get("session") or {}).get("application") or {}).get("applicationId") \
             or (((env.get("context") or {}).get("System") or {}).get("application") or {}).get("applicationId")
