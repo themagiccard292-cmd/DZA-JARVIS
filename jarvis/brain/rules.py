@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..util import parse_num
 from .plan import Plan, Step
 
 _FILLER_PREFIX = re.compile(r"^(?:hey |ok |okay )?(?:jarvis[, ]+)?(?:please |kindly )?(?:can you |could you |would you |will you |i want you to |i need you to |i'd like you to )?(?:please )?", re.I)
@@ -25,9 +26,8 @@ def _num(s: str | None) -> int | None:
     if not s:
         return None
     s = s.strip()
-    if s.isdigit():
-        return int(s)
-    return _NUM.get(s)
+    n = parse_num(s)
+    return n if n is not None else _NUM.get(s)
 
 
 def _strip_article(s: str) -> str:

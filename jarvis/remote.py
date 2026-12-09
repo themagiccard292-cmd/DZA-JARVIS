@@ -13,7 +13,7 @@ from .actions.registry import ActionResult, ActionSpec, Ctx, Param, Registry
 from .config import Config
 from .db import Database
 from .platform_ops import classify_shell
-from .security import BLOCKED, SAFE, SENSITIVE
+from .security import BLOCKED, SAFE
 from .util import Clock
 
 SCHEMA = """

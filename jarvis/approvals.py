@@ -101,7 +101,7 @@ class Approvals:
             self.audit.record(principal, "approval.code", "denied", detail="locked out")
             raise ApprovalError("too many wrong codes; confirmations are locked for a few minutes")
         self.expire_due()
-        code = "".join(ch for ch in str(code) if ch.isdigit())
+        code = "".join(ch for ch in str(code) if ch in "0123456789")
         match = None
         for r in self.db.query("SELECT * FROM approvals WHERE status='pending' AND otp_allowed=1 AND code IS NOT NULL"):
             if hmac.compare_digest(r["code"], code):

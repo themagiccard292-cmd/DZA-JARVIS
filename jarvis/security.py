@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import hmac
 import secrets
 import threading
 import time
@@ -11,7 +10,7 @@ from typing import Callable
 
 from .audit import AuditLog
 from .db import Database
-from .util import Clock, canonical
+from .util import Clock
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tokens (

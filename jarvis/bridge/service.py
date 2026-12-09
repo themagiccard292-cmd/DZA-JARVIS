@@ -16,7 +16,7 @@ from ..config import Config
 from ..db import Database
 from ..memory import Memory
 from ..tasks import LockTable
-from ..util import Clock, canonical, new_id
+from ..util import Clock, canonical, new_id, parse_num
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bridge_requests (
@@ -107,8 +107,9 @@ class BridgeService:
             self.on_event("bridge", {"event": event, "num": req["num"] if req else None, "actor": actor})
 
     def get(self, ref: str | int) -> dict | None:
-        if isinstance(ref, int) or str(ref).isdigit():
-            return _row(self.db.one("SELECT * FROM bridge_requests WHERE num=?", (int(ref),)))
+        n = parse_num(ref)
+        if n is not None:
+            return _row(self.db.one("SELECT * FROM bridge_requests WHERE num=?", (n,)))
         return _row(self.db.one("SELECT * FROM bridge_requests WHERE id=?", (ref,)))
 
     def task_ids(self, request_id: str) -> list[str]:

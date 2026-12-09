@@ -6,7 +6,7 @@ import time
 from typing import Any
 
 from .db import Database
-from .util import Clock, canonical, new_id
+from .util import Clock, canonical, new_id, parse_num
 
 PENDING, AWAITING, RUNNING, COMPLETED, FAILED, CANCELLED = (
     "pending", "awaiting_approval", "running", "completed", "failed", "cancelled")
@@ -81,8 +81,9 @@ class TaskQueue:
             return self.get(tid), True
 
     def get(self, ref: str | int) -> dict | None:
-        if isinstance(ref, int) or (isinstance(ref, str) and ref.isdigit()):
-            return _row(self.db.one("SELECT * FROM tasks WHERE num=?", (int(ref),)))
+        n = parse_num(ref)
+        if n is not None:
+            return _row(self.db.one("SELECT * FROM tasks WHERE num=?", (n,)))
         return _row(self.db.one("SELECT * FROM tasks WHERE id=?", (ref,)))
 
     def list(self, status: str | list[str] | None = None, limit: int = 100) -> list[dict]:

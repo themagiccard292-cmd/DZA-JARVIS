@@ -14,7 +14,6 @@ import re
 from pathlib import Path
 from typing import Protocol
 
-import numpy as np
 
 from ..config import Config
 

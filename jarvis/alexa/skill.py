@@ -16,6 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from .. import tasks as T
+from ..util import parse_num
 from .verify import AlexaVerificationError, AlexaVerifier
 
 MAX_SPEECH = 600
@@ -155,11 +156,11 @@ class AlexaSkill:
             return await self._command(text, attrs)
         if intent == "StatusIntent":
             num = _slot(req, "taskNumber")
-            msg = core.status_reply(int(num) if num and num.isdigit() else None, attrs.get("lastTask"))
+            msg = core.status_reply(parse_num(num), attrs.get("lastTask"))
             return say(msg, end=not self._has_open(), attrs=attrs, reprompt="Anything else?")
         if intent == "CancelTaskIntent":
             num = _slot(req, "taskNumber")
-            return say(core.cancel_task(int(num) if num and num.isdigit() else attrs.get("lastTask"), "alexa"))
+            return say(core.cancel_task(n if (n := parse_num(num)) is not None else attrs.get("lastTask"), "alexa"))
         if intent == "ConfirmIntent":
             return await self._confirm(_slot(req, "code"), attrs)
         if intent == "EmergencyStopIntent":

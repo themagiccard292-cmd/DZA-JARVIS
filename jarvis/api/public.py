@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from ..bridge.api import make_router
+from ..util import parse_num
 
 MAX_BODY = 64 * 1024
 
@@ -18,7 +19,7 @@ def create_public_app(core, *, alexa=None) -> FastAPI:
     @app.middleware("http")
     async def limits(request: Request, call_next):
         cl = request.headers.get("content-length")
-        if cl and cl.isdigit() and int(cl) > MAX_BODY:
+        if cl and (parse_num(cl) or 0) > MAX_BODY:
             return JSONResponse({"error": "body too large"}, status_code=413)
         resp = await call_next(request)
         resp.headers["Cache-Control"] = "no-store"

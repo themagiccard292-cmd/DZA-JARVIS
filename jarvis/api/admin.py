@@ -19,12 +19,12 @@ from pydantic import BaseModel, Field
 from .. import __version__
 from ..actions import ValidationError
 from ..approvals import ApprovalError
-from ..bridge import BridgeConflict, BridgeError, SERVER_ACTIONS
+from ..bridge import BridgeError, SERVER_ACTIONS
 from ..bridge import handoff
 from ..remote import RemoteError
 from ..scheduler import ScheduleError
 from ..security import EmergencyStopActive
-from ..tasks import ACTIVE
+from ..util import parse_num
 
 UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 
@@ -80,6 +80,12 @@ class HandoffImport(BaseModel):
 
 class FactBody(BaseModel):
     value: Any
+
+
+def _ref(ref: str):
+    """A task reference from the URL: its number if it is one, else its id."""
+    n = parse_num(ref)
+    return n if n is not None else ref
 
 
 def create_admin_app(core, voice, *, port: int = 8765, skill=None) -> FastAPI:
@@ -184,7 +190,7 @@ def create_admin_app(core, voice, *, port: int = 8765, skill=None) -> FastAPI:
     @app.post("/api/tasks/{ref}/approve")
     def approve(ref: str, _: str = Depends(admin)):
         try:
-            t = core.approvals.approve(int(ref) if ref.isdigit() else ref, "desktop")
+            t = core.approvals.approve(_ref(ref), "desktop")
         except ApprovalError as e:
             fail(e)
         core._wake.set()
@@ -193,7 +199,7 @@ def create_admin_app(core, voice, *, port: int = 8765, skill=None) -> FastAPI:
     @app.post("/api/tasks/{ref}/deny")
     def deny(ref: str, _: str = Depends(admin)):
         try:
-            return core.approvals.deny(int(ref) if ref.isdigit() else ref, "desktop")
+            return core.approvals.deny(_ref(ref), "desktop")
         except ApprovalError as e:
             fail(e)
 
