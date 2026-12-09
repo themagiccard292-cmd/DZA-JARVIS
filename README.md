@@ -50,7 +50,7 @@ Memory is kept in three separate SQLite files so Dean's private data never mixes
 
 Everything was built and tested in a Linux container. "Verified" means an automated test exercised it. **Things that need a real desktop session, Dean's accounts or his hardware could not be run here** and are listed as such. The full list is in [docs/STATUS.md](docs/STATUS.md).
 
-| Verified by automated tests (248) | Not verified yet (needs a real desktop, accounts or hardware) |
+| Verified by automated tests (252) | Not verified yet (needs a real desktop, accounts or hardware) |
 |---|---|
 | security policy, approvals, one-time code lockout, emergency stop, audit chain, tokens | a real Wayland or X11 desktop session (screenshot tools and `pkexec` dialog are tested with stand-ins) |
 | task queue, locks, dedupe, scheduler | a real `codex login` and Codex plans (sign-in detection is tested with a stub CLI) |

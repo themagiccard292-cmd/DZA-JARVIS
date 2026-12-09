@@ -36,19 +36,21 @@ class ScheduleError(ValueError):
 
 def parse_schedule(text: str) -> tuple[str, dict]:
     t = text.strip().lower()
-    m = re.fullmatch(r"every (\d+)\s*([smhd])", t)
+    m = re.fullmatch(r"every ([0-9]{1,6})\s*([smhd])", t)
     if m:
         secs = int(m.group(1)) * UNIT[m.group(2)]
         if secs < 30:
             raise ScheduleError("the shortest interval is 30 seconds")
+        if secs > 366 * 86400:
+            raise ScheduleError("the longest interval is a year")
         return "every", {"seconds": secs}
-    m = re.fullmatch(r"daily (\d{1,2}):(\d{2})", t)
+    m = re.fullmatch(r"daily ([0-9]{1,2}):([0-9]{2})", t)
     if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
         return "daily", {"h": int(m.group(1)), "m": int(m.group(2))}
-    m = re.fullmatch(r"weekly (mon|tue|wed|thu|fri|sat|sun) (\d{1,2}):(\d{2})", t)
+    m = re.fullmatch(r"weekly (mon|tue|wed|thu|fri|sat|sun) ([0-9]{1,2}):([0-9]{2})", t)
     if m and int(m.group(2)) < 24 and int(m.group(3)) < 60:
         return "weekly", {"d": DAYS.index(m.group(1)), "h": int(m.group(2)), "m": int(m.group(3))}
-    m = re.fullmatch(r"once (\d{4}-\d{2}-\d{2}) (\d{1,2}):(\d{2})", t)
+    m = re.fullmatch(r"once ([0-9]{4}-[0-9]{2}-[0-9]{2}) ([0-9]{1,2}):([0-9]{2})", t)
     if m:
         try:
             when = datetime.strptime(f"{m.group(1)} {m.group(2)}:{m.group(3)}", "%Y-%m-%d %H:%M")

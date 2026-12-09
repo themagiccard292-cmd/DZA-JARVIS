@@ -149,3 +149,13 @@ async def test_one_unknown_queued_action_cannot_block_the_whole_queue(cfg, clock
     assert jv.tasks.get(good["id"])["status"] == T.COMPLETED
     b = jv.tasks.get(bad["id"])
     assert b["status"] == T.FAILED and "removed.in.this.version" in b["error"]
+
+
+# ------------------------------------------------------------------ schedules
+from jarvis.scheduler import ScheduleError, parse_schedule  # noqa: E402
+
+
+@pytest.mark.parametrize("text", ["every " + "9" * 5000 + "s", "every 99999999999999999d", "every ٥m", "daily ٠٨:٣٠"])
+def test_absurd_or_non_ascii_schedules_are_schedule_errors(text):
+    with pytest.raises(ScheduleError):
+        parse_schedule(text)
