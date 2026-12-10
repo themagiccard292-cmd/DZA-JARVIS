@@ -39,7 +39,7 @@ def cmd_doctor(cfg: Config, a) -> int:
         rows.append((name, ok, detail, required))
     row("Python", sys.version_info >= (3, 11), sys.version.split()[0], True)
     ok, why = core.brain.codex.refresh()
-    row("Codex CLI (ChatGPT brain)", ok, why)
+    row("Codex CLI (ChatGPT brain)", ok, why + (f" [{core.brain.codex.exe()}]" if core.brain.codex.exe() else ""))
     eng, st = pick_engine(cfg, [])
     row("Speech recognition", eng is not None, st)
     tok, tw = TTS().available()

@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 from ..actions.registry import Registry, ValidationError
 from ..config import Config
+from .findcodex import find_codex
 from .plan import Plan, Step
 
 SCHEMA = {
@@ -39,11 +39,18 @@ class CodexBrain:
     def __init__(self, cfg: Config, registry: Registry):
         self.cfg, self.registry = cfg, registry
         self._login: tuple[bool, str] | None = None        # result of the last `codex login status`
+        self._exe_cache: str | None = None
+
+    def exe(self, refresh: bool = False) -> str | None:
+        """Where the Codex CLI is (PATH, then the usual install places). Cached; refresh() looks again."""
+        if refresh or not self._exe_cache or not Path(self._exe_cache).exists():
+            self._exe_cache = find_codex(self.cfg.codex_command)
+        return self._exe_cache
 
     def refresh(self) -> tuple[bool, str]:
         """Ask the Codex CLI whether it is signed in (blocking: run it in a thread). JARVIS never reads Codex's credentials;
         it only sees the CLI's own yes/no answer."""
-        exe = shutil.which(self.cfg.codex_command)
+        exe = self.exe(refresh=True)
         if not exe:
             self._login = None
             return self.available()
@@ -57,9 +64,10 @@ class CodexBrain:
     def available(self) -> tuple[bool, str]:
         if not self.cfg.codex_enabled:
             return False, "Codex brain is disabled in settings"
-        if not shutil.which(self.cfg.codex_command):
-            return False, (f"'{self.cfg.codex_command}' not found. Install the Codex CLI, then run 'codex login' and "
-                           "choose Sign in with ChatGPT")
+        if not self.exe():
+            return False, (f"'{self.cfg.codex_command}' not found (looked on PATH, in ~/.local/bin, npm/nvm folders and installed packages). "
+                           "If it is installed somewhere else, put its full path in Settings -> codex command. Otherwise install the Codex CLI, "
+                           "then run 'codex login' and choose Sign in with ChatGPT")
         if self._login is None:
             return True, "codex is installed; sign-in not checked yet"
         signed_in, detail = self._login
@@ -91,7 +99,7 @@ class CodexBrain:
         with tempfile.TemporaryDirectory(dir=work) as td:
             schema_p, out_p = Path(td) / "schema.json", Path(td) / "out.json"
             schema_p.write_text(json.dumps(SCHEMA))
-            exe = shutil.which(self.cfg.codex_command) or self.cfg.codex_command
+            exe = self.exe() or self.cfg.codex_command
             argv = [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--output-schema", str(schema_p),
                     "-o", str(out_p), *self.cfg.codex_extra_args, self.build_prompt(text, history, principal)]
             try:

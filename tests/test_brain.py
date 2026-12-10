@@ -195,3 +195,43 @@ async def test_codex_signin_state_is_asked_of_the_cli_not_assumed(codex_env, mon
     assert not (tmp / "args.json").exists()                                 # checking sign-in never ran a plan
     cfg.codex_command = "definitely-not-codex"
     assert not brain.refresh()[0]
+
+
+# ------------------------------------------------------------------ finding codex when it is not on PATH (e.g. under systemd)
+def test_codex_is_found_in_usual_install_folders_even_when_path_lacks_it(tmp_path, monkeypatch):
+    from jarvis.brain.findcodex import find_codex
+    monkeypatch.setenv("PATH", str(tmp_path / "emptybin"))
+    (tmp_path / "emptybin").mkdir()
+    for rel in (".local/bin", ".npm-global/bin", ".nvm/versions/node/v22.1.0/bin"):
+        d = tmp_path / "home" / rel
+        d.mkdir(parents=True)
+        (d / "codex").write_text("#!/bin/sh\n")
+        (d / "codex").chmod(0o755)
+        got = find_codex("codex", home=tmp_path / "home")
+        assert got and got.startswith(str(tmp_path / "home"))
+        (d / "codex").unlink()
+    assert find_codex("codex", home=tmp_path / "home") is None or not find_codex("codex", home=tmp_path / "home").startswith(str(tmp_path / "home"))
+
+
+def test_codex_is_found_via_an_installed_package_and_explicit_paths(tmp_path, monkeypatch):
+    from jarvis.brain import findcodex as F
+    app = tmp_path / "opt" / "codex-app" / "resources" / "codex"
+    app.parent.mkdir(parents=True)
+    app.write_text("#!/bin/sh\n")
+    app.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(F, "_package_files", lambda: ["/opt", str(app), "/opt/codex-app/README"])
+    monkeypatch.setattr(F, "_npm_bin", lambda: None)
+    assert F.find_codex("codex", home=tmp_path / "nohome") == str(app)
+    assert F.find_codex(str(app)) == str(app) and F.find_codex(str(tmp_path / "missing")) is None
+
+
+async def test_brain_uses_the_discovered_binary(codex_env, monkeypatch):
+    cfg, reg, tmp = codex_env
+    stub = make_stub(tmp)
+    from jarvis.brain import codex as C
+    monkeypatch.setattr(C, "find_codex", lambda cmd: str(stub))
+    cb = CodexBrain(cfg, reg)
+    assert cb.refresh()[0] and "not found" not in cb.available()[1]
+    p = await cb.plan("open firefox", [], "desktop")
+    assert p.source == "codex"
