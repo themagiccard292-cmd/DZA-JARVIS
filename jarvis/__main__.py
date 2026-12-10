@@ -86,6 +86,16 @@ def cmd_doctor(cfg: Config, a) -> int:
     return 0 if ok_all else 1
 
 
+def cmd_voice_setup(cfg: Config, a) -> int:
+    from .voice.setup import setup_vosk
+    try:
+        setup_vosk(cfg)
+    except Exception as e:  # noqa: BLE001 - tell the user plainly, no traceback
+        print(f"Voice setup failed: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_run(cfg: Config, a) -> int:
     from .runtime import serve
     try:
@@ -126,6 +136,7 @@ def main(argv=None) -> int:
     r = sub.add_parser("run", help="start JARVIS")
     r.add_argument("--no-ui", action="store_true")
     sub.add_parser("ui", help="open the desktop window")
+    sub.add_parser("voice-setup", help="install the Vosk speech engine + model (fixes JARVIS mishearing / random commands)")
     t = sub.add_parser("token", help="manage bridge tokens")
     ts = t.add_subparsers(dest="token_cmd", required=True)
     tc = ts.add_parser("create"); tc.add_argument("--name", required=True)
@@ -133,7 +144,7 @@ def main(argv=None) -> int:
     ts.add_parser("list")
     a = ap.parse_args(argv)
     cfg = Config.load(a.home)
-    return {"init": cmd_init, "doctor": cmd_doctor, "run": cmd_run, "ui": cmd_ui, "token": cmd_token}[a.cmd](cfg, a)
+    return {"init": cmd_init, "doctor": cmd_doctor, "run": cmd_run, "ui": cmd_ui, "token": cmd_token, "voice-setup": cmd_voice_setup}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

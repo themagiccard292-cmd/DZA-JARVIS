@@ -33,7 +33,7 @@ Built and tested in a Linux container with a fake clock, a fake Codex (a stub sc
 | Tailscale Funnel | no tailnet | follow ALEXA-SETUP.md step 2 |
 | Real Server Manager agent | does not exist here | create a token, run `bridge_client watch` |
 | Real microphone and speakers | no audio hardware; PocketSphinx accuracy on a human voice is unmeasured | try push-to-talk; use Vosk for free-form speech |
-| Vosk | its model download was blocked in the container | implemented but untested |
+| Vosk | its model download was blocked in the container; `jarvis voice-setup` (download + install) is tested with a fake model only | implemented but untested with a real model |
 | Remote Ubuntu over the network | only a loopback test server | add one machine and press Check |
 | dnf / pacman / zypper installs | command lines unit-tested only | try on those systems |
 | Windows (all of it) | no Windows; not a target platform | see WINDOWS.md |

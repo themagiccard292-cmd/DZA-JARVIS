@@ -150,19 +150,32 @@ class VoskEngine:
         return bool(re.search(r"\b(hey )?jarvis\b|\bjar vis\b|\bservice\b$", t)) and len(t.split()) <= 3
 
 
+VOSK_MODEL_NAME = "vosk-model-small-en-us-0.15"
+VOSK_MODEL_URL = f"https://alphacephei.com/vosk/models/{VOSK_MODEL_NAME}.zip"
+
+
+def find_vosk_model(cfg: Config) -> str:
+    """The configured Vosk model folder, else one that `jarvis voice-setup` downloaded into <home>/voice."""
+    if cfg.vosk_model_path:
+        return cfg.vosk_model_path
+    found = sorted(p for p in (cfg.home / "voice").glob("vosk-model*") if (p / "am").is_dir() or (p / "conf").is_dir())
+    return str(found[0]) if found else ""
+
+
 def pick_engine(cfg: Config, aliases: list[str] | None = None) -> tuple[SttEngine | None, str]:
     """Choose an engine per config; returns (engine, human-readable status)."""
     want = cfg.stt_engine
     errors = []
-    if want in ("auto", "vosk") and cfg.vosk_model_path:
+    model = find_vosk_model(cfg)
+    if want in ("auto", "vosk") and model:
         try:
-            e = VoskEngine(cfg.vosk_model_path)
-            return e, f"vosk ({Path(cfg.vosk_model_path).name})"
+            e = VoskEngine(model)
+            return e, f"vosk ({Path(model).name})"
         except Exception as ex:
             errors.append(f"vosk: {ex}")
     if want in ("auto", "pocketsphinx"):
         try:
-            return PocketSphinxEngine(cfg, aliases), "pocketsphinx (fixed command grammar)"
+            return PocketSphinxEngine(cfg, aliases), "pocketsphinx (fixed command grammar; may mishear ordinary speech - run `jarvis voice-setup` for the better Vosk engine)"
         except Exception as ex:
             errors.append(f"pocketsphinx: {ex}")
     if want == "none":

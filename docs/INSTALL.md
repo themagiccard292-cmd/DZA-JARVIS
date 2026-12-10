@@ -87,7 +87,7 @@ Codex only plans, read-only. JARVIS validates its plan against the action list a
 - **Push to talk:** hold the button, or Space, on the Console.
 - **"Hey JARVIS":** *Settings → wake word on*, Save, then tick **Listen for "Hey JARVIS"** on the Console. The microphone is only open while that box is ticked. All speech processing is local.
 - **Microphone:** captured by the browser window, so PulseAudio and PipeWire both work. If the browser asks for permission, allow it. If nothing is heard, pick the right input device in your desktop sound settings.
-- **Speech engine:** PocketSphinx (included) understands a fixed list of commands. For free-form speech install Vosk (`pip install vosk` in the JARVIS environment, download a small English model from the Vosk site, unzip it, set *vosk model path* in Settings). Vosk support is implemented but untested.
+- **Speech engine:** PocketSphinx (included) can only match a fixed list of commands, so on a real microphone it may force ordinary speech or background noise into one of them (for example a random "taking a screenshot"). Run **`jarvis voice-setup`** once: it installs Vosk and downloads its small English model (~40 MB) into `~/.jarvis/voice`, and JARVIS then understands normal speech and ignores what it doesn't recognise. Restart JARVIS afterwards (`jarvis doctor` shows which engine is active). Vosk with a real model has not been tested by the developers yet.
 - **Spoken replies:** `espeak-ng` (robotic but offline) or `spd-say` from speech-dispatcher. Use headphones if JARVIS interrupts itself when it hears its own voice.
 
 ## 8. Alexa, Server Manager, remote Ubuntu

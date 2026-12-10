@@ -31,6 +31,7 @@ need=()
 python3 -c "import venv, ensurepip" 2>/dev/null || need+=(python3-venv)
 command -v espeak-ng >/dev/null || command -v spd-say >/dev/null || need+=(espeak-ng)       # spoken replies
 python3 -c "import tkinter" 2>/dev/null || need+=(python3-tk)                                # mouse/keyboard control
+command -v gcc >/dev/null || need+=(build-essential python3-dev)                             # pocketsphinx (voice) is compiled on newer Python versions
 if [[ "${XDG_SESSION_TYPE:-}" == wayland ]] && ! command -v grim >/dev/null && ! command -v gnome-screenshot >/dev/null \
    && ! command -v spectacle >/dev/null; then
   need+=(gnome-screenshot)                                                                  # screenshots on Wayland (GNOME)
@@ -74,4 +75,5 @@ echo
 echo "Installed. Next:"
 echo "  jarvis doctor      # what works on this machine (open a new terminal if 'jarvis' isn't found)"
 echo "  jarvis run         # start JARVIS and open its window"
+echo "  jarvis voice-setup # recommended: better speech recognition (stops mishearing / random commands)"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "  (add ~/.local/bin to your PATH, or run $env_dir/bin/jarvis)";; esac
